@@ -84,7 +84,7 @@ pipeline {
                             archive="$build_dir/$component.tar"
                             report="trivy-reports/$component.json"
                             printf 'Building and scanning %s\\n' "$image"
-                            docker buildx build --tag "$image" \\
+                            docker buildx build --pull --no-cache --tag "$image" \\
                                 --output "type=docker,dest=$archive" "./$component"
                             trivy image --input "$archive" --insecure --scanners vuln \\
                                 --cache-dir "$JENKINS_AGENT_WORKDIR/.trivy-cache" \\
