@@ -4,11 +4,12 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage: ./infra/helpers/ci.sh
-       ./infra/helpers/ci.sh {jenkins|nexus|grafana|prometheus|sonarqube|app} [local-port] [remote-port]
+       ./infra/helpers/ci.sh {proxy|jenkins|nexus|grafana|prometheus|sonarqube|app} [local-port] [remote-port]
 
-Open one SSH connection through galera for Jenkins (8080), Nexus (8081),
-Grafana (3001), Prometheus (9090), SonarQube (9000), and GoStream (3000).
-Specify a service to forward only its port.
+By default, forward localhost:8088 to Nginx on server port 80.
+Open /jenkins/, /nexus/, /grafana/, /prometheus/, /sonarqube/, or / (GoStream).
+Use proxy [local-port] [remote-port] to choose ports.
+Individual service tunnels remain available for diagnostics.
 EOF
 }
 
@@ -42,9 +43,9 @@ open_tunnel() {
   printf '  %s\n' "${urls[@]}"
 
   exec ssh -N -S none -o ExitOnForwardFailure=yes \
-    -J "${JENKINS_SSH_USER}@galera.ii.pw.edu.pl" \
+    -J "${JENKINS_SSH_USER}@${JENKINS_SSH_JUMP_HOST:-mion.elka.pw.edu.pl}" \
     "${forwards[@]}" \
-    "${JENKINS_SSH_USER}@pis07.ii.pw.edu.pl"
+    "${JENKINS_SSH_USER}@${JENKINS_SSH_HOST:-192.168.162.227}"
 }
 
 open_service_tunnel() {
@@ -58,11 +59,15 @@ open_service_tunnel() {
 }
 
 if (( $# == 0 )); then
-  open_tunnel Jenkins 8080 8080 Nexus 8081 8081 Grafana 3001 3001 \
-    Prometheus 9090 9090 SonarQube 9000 9000 GoStream 3000 3000
+  open_tunnel "Nginx: /jenkins/ /nexus/ /grafana/ /prometheus/ /sonarqube/ /" 8088 80
 fi
 
 case $1 in
+  proxy)
+    shift
+    if (( $# > 2 )); then usage >&2; exit 2; fi
+    open_tunnel Nginx "${1:-8088}" "${2:-80}"
+    ;;
   jenkins)
     shift
     open_service_tunnel Jenkins 8080 "$@"

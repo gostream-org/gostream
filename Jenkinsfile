@@ -4,7 +4,7 @@ pipeline {
     options { disableConcurrentBuilds() }
 
     environment {
-        NEXUS_REGISTRY = 'nexus:8081'
+        NEXUS_REGISTRY = 'nginx:8081'
         NEXUS_DOCKER_REPOSITORY = 'gostream'
     }
 
@@ -35,6 +35,7 @@ pipeline {
                         withEnv(["SONAR_SCANNER_HOME=${scannerHome}"]) {
                             sh '''
                                 "$SONAR_SCANNER_HOME/bin/sonar-scanner" \\
+                                    -Dsonar.host.url=http://sonarqube:9000/sonarqube \\
                                     -Dsonar.projectKey=gostream \\
                                     -Dsonar.sources=backend,frontend/src \\
                                     -Dsonar.tests=backend \\
@@ -83,7 +84,7 @@ pipeline {
                             archive="$build_dir/$component.tar"
                             report="trivy-reports/$component.json"
                             printf 'Building and scanning %s\\n' "$image"
-                            docker buildx build --tag "$image" \\
+                            docker buildx build --pull --no-cache --tag "$image" \\
                                 --output "type=docker,dest=$archive" "./$component"
                             trivy image --input "$archive" --insecure --scanners vuln \\
                                 --cache-dir "$JENKINS_AGENT_WORKDIR/.trivy-cache" \\
