@@ -213,6 +213,17 @@
       retries: 60
       delay: 5
 
+    - name: Check the Docker registry login endpoint
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ nexus_port | int }}/v2/"
+        use_proxy: false
+        status_code: [200, 401]
+        timeout: 5
+      register: registry_status
+      until: registry_status.status | default(0) in [200, 401]
+      retries: 12
+      delay: 5
+
     - name: Check Jenkins through the common HTTP entry point
       ansible.builtin.uri:
         url: http://127.0.0.1/jenkins/login

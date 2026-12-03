@@ -53,7 +53,12 @@ After migration update these saved UI settings:
 The Nexus Docker registry retains host address `127.0.0.1:8081` through an
 Nginx compatibility listener. CI uses `nginx:8081` for publishing/scanning;
 image names in `compose.deploy.yaml` keep their existing addresses. Registry
-HTTP requests are translated to the new Nexus context, including token URLs.
+HTTP requests are mapped to `/nexus/repository/<repository>/v2/`, with
+`gostream` and `trivy-ghcr` preserving their existing image prefixes. The
+repository-free `/v2/` login probe uses the `gostream` repository. Token realm
+URLs are passed through and upload Location headers are translated back to
+the public registry namespace. The CI playbook also checks `/v2/`, accepting
+200 or an authentication challenge (401) and rejecting 404.
 Verify image push/pull with the existing repository credentials after migration.
 
 ### Connect
