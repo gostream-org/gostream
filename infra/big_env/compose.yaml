@@ -2,12 +2,15 @@ name: gostream-big-env
 
 services:
   grafana:
+    networks: [default, tools]
     image: grafana/grafana:13.3.1
     restart: unless-stopped
     ports:
       - '127.0.0.1:3001:3000'
     environment:
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SERVER_ROOT_URL: '${GRAFANA_ROOT_URL:-http://127.0.0.1:8088/grafana/}'
+      GF_SERVER_SERVE_FROM_SUB_PATH: 'true'
       GF_USERS_ALLOW_SIGN_UP: 'false'
     labels:
       org.gostream.grafana-datasource.checksum: '${GRAFANA_DATASOURCE_CHECKSUM:-}'
@@ -20,6 +23,12 @@ services:
       - grafana_data:/var/lib/grafana
 
   prometheus:
+    networks: [default, tools]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.external-url=/prometheus/
+      - --web.route-prefix=/
     image: prom/prometheus:v3.13.5
     restart: unless-stopped
     ports:
@@ -78,3 +87,8 @@ secrets:
 volumes:
   grafana_data:
   prometheus_data:
+
+networks:
+  tools:
+    external: true
+    name: gostream-tools

@@ -12,6 +12,16 @@
       vars:
         docker_repository: 'https://download.docker.com/linux/{{ ansible_facts["distribution"] | lower }}'
 
+    - name: Check the shared reverse proxy network
+      ansible.builtin.command: docker network inspect gostream-tools
+      register: tools_network
+      changed_when: false
+      failed_when: tools_network.rc not in [0, 1]
+
+    - name: Create the shared reverse proxy network
+      ansible.builtin.command: docker network create gostream-tools
+      when: tools_network.rc != 0
+
     - name: Create the private Compose project directory
       ansible.builtin.file:
         path: "{{ big_env_project_dir }}"
@@ -35,6 +45,7 @@
     - name: Configure container recreation when a service configuration changes
       ansible.builtin.copy:
         content: |
+          GRAFANA_ROOT_URL={{ lookup('ansible.builtin.env', 'GRAFANA_ROOT_URL') or 'http://127.0.0.1:8088/grafana/' }}
           PROMETHEUS_CONFIG_CHECKSUM={{ lookup('ansible.builtin.file', big_env_source_dir ~ '/prometheus.yml', rstrip=false) | hash('sha256') }}
           GRAFANA_DATASOURCE_CHECKSUM={{ lookup('ansible.builtin.file', big_env_source_dir ~ '/grafana-datasource.yml', rstrip=false) | hash('sha256') }}
         dest: "{{ big_env_project_dir }}/.env"
@@ -75,7 +86,7 @@
         timeout: 5
       loop:
         - '9090/-/ready'
-        - '3001/api/health'
+        - '3001/grafana/api/health'
       register: big_env_service_health
       until: big_env_service_health.status | default(0) == 200
       retries: 30

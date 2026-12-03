@@ -1,10 +1,10 @@
 all:
   hosts:
     pis07:
-      ansible_host: pis07.ii.pw.edu.pl
+      ansible_host: "{{ lookup('ansible.builtin.env', 'JENKINS_SSH_HOST') or '192.168.162.227' }}"
       ansible_user: "{{ (lookup('ansible.builtin.env', 'JENKINS_SSH_USER') | trim) or undef(hint='Set JENKINS_SSH_USER in .env and export it before running Ansible.') }}"
       ansible_connection: ssh
-      ansible_ssh_common_args: "-o ProxyJump={{ (ansible_user ~ '@galera.ii.pw.edu.pl') | quote }}"
+      ansible_ssh_common_args: "-o ProxyJump={{ (ansible_user ~ '@' ~ (lookup('ansible.builtin.env', 'JENKINS_SSH_JUMP_HOST') or 'mion.elka.pw.edu.pl')) | quote }}"
   children:
     ci:
       hosts:
@@ -14,7 +14,7 @@ all:
         ci_ssh_jump_host: >-
           {{ lookup('ansible.builtin.ini', 'JENKINS_SSH_JUMP_HOST', type='properties',
                     file=ci_local_env_file, interpolation=false, errors='ignore')
-             | default('', true) | trim | trim("\"'") | default('galera.ii.pw.edu.pl', true) }}
+             | default('', true) | trim | trim("\"'") | default('mion.elka.pw.edu.pl', true) }}
         jenkins_port: 8080
         nexus_port: 8081
     big_env:
