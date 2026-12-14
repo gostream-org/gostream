@@ -1,0 +1,75 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: Inter;
+  src: url('../assets/fonts/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+  --bg: #101015;
+  --panel: #15151c;
+  --ink: #f7f7fb;
+  --muted: #a4a4b5;
+  --line: #2b2b36;
+  --soft: #20202b;
+  --hover: #2c2c39;
+  --blue: #ac9aff;
+  --accent: #7553ed;
+  --accent-hover: #6242da;
+  --active: #2e254e;
+  --error: #fd8181;
+  color: var(--ink);
+  background: var(--bg);
+  font-size: 15px;
+  line-height: 1.48;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 23px;
+  font-weight: 780;
+  letter-spacing: -1.1px;
+}
+
+.brand svg {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
