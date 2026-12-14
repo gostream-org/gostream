@@ -16,6 +16,9 @@ fi
 export IMAGE_TAG
 
 cd "$(dirname "$0")/../.."
+if ! docker network inspect gostream-tools >/dev/null 2>&1; then
+    docker network create gostream-tools >/dev/null
+fi
 docker compose -f compose.deploy.yaml pull
 docker compose -f compose.deploy.yaml up -d --pull never --wait --wait-timeout 90
 

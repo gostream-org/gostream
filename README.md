@@ -1,1 +1,95 @@
 # GoStream project
+
+## One SSH tunnel for all applications
+
+Nginx in the CI stack listens on server `127.0.0.1:80`. It routes browser
+requests across the shared external Docker network `gostream-tools`:
+
+| Application | URL through the default tunnel |
+| --- | --- |
+| GoStream | http://127.0.0.1:8088/ |
+| Jenkins | http://127.0.0.1:8088/jenkins/ |
+| Nexus | http://127.0.0.1:8088/nexus/ |
+| Grafana | http://127.0.0.1:8088/grafana/ |
+| Prometheus | http://127.0.0.1:8088/prometheus/ |
+| SonarQube | http://127.0.0.1:8088/sonarqube/ |
+
+Only one SSH port forward is required. Service ports remain internal or bound
+to server loopback for compatibility and diagnostics. The database, exporters
+and build agents do not need browser routes.
+
+### Deploy
+
+Run from the repository root with Ansible installed and SSH/sudo access:
+
+```bash
+export JENKINS_SSH_USER=pnisgors
+export JENKINS_SSH_HOST=192.168.162.227
+export JENKINS_SSH_JUMP_HOST=mion.elka.pw.edu.pl
+ansible-playbook -i infra/ansible/inventory.yml infra/ansible/ci.yml
+ansible-playbook -i infra/ansible/inventory.yml infra/ansible/big_env.yml
+```
+
+A first CI deployment needs `SONAR_DB_PASSWORD`; existing installations reuse
+its deployed value. Agent secrets are preserved unless supplied again.
+The playbooks create the shared Docker network and retain existing data volumes.
+Deploy when no Jenkins jobs are running, because context path changes restart
+Jenkins, Nexus, SonarQube and monitoring services.
+
+Deploy GoStream using the updated pipeline on `main` so its frontend joins the
+shared network. Until that deployment, the `/` route may return 502. An app not
+running yet affects its own route; Nginx can start without the monitoring/app
+stacks and refreshes container addresses using Docker DNS.
+
+After migration update these saved UI settings:
+
+- Jenkins → Manage Jenkins → System → Jenkins URL:
+  `http://127.0.0.1:8088/jenkins/`.
+- Jenkins SonarQube installation URL: `http://sonarqube:9000/sonarqube`.
+  The pipeline also supplies this scanner URL explicitly.
+- SonarQube Server base URL: `http://127.0.0.1:8088/sonarqube`.
+- Existing external integrations/bookmarks must use the new application prefixes.
+
+The Nexus Docker registry retains host address `127.0.0.1:8081` through an
+Nginx compatibility listener. CI uses `nginx:8081` for publishing/scanning;
+image names in `compose.deploy.yaml` keep their existing addresses. Registry
+HTTP requests are mapped to `/nexus/repository/<repository>/v2/`, with
+`gostream` and `trivy-ghcr` preserving their existing image prefixes. The
+repository-free `/v2/` login probe uses the `gostream` repository. Token realm
+URLs are passed through and upload Location headers are translated back to
+the public registry namespace. The CI playbook also checks `/v2/`, accepting
+200 or an authentication challenge (401) and rejecting 404.
+Verify image push/pull with the existing repository credentials after migration.
+
+### Connect
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes \
+  -L 127.0.0.1:8088:127.0.0.1:80 \
+  -J pnisgors@mion.elka.pw.edu.pl pnisgors@192.168.162.227
+```
+
+Alternatively put SSH variables in `.env` (see `.env.example`) and run:
+
+```bash
+./infra/helpers/ci.sh
+```
+
+Choose another local port using `./infra/helpers/ci.sh proxy 8888`.
+When changing the browser address, export the matching `GRAFANA_ROOT_URL`
+(e.g. `http://127.0.0.1:8888/grafana/`) before deploying `big_env.yml`, and update
+Jenkins/SonarQube public URL settings. Grafana defaults to the port 8088 URL.
+Ansible reads exported environment variables; the tunnel helper also reads `.env`.
+
+### Validate
+
+```bash
+SONAR_DB_PASSWORD=validation-only docker compose -f infra/ci/compose.yaml config --quiet
+docker compose -f infra/big_env/compose.yaml config --quiet
+IMAGE_TAG=validation-only docker compose -f compose.deploy.yaml config --quiet
+ansible-playbook -i infra/ansible/inventory.yml infra/ansible/ci.yml infra/ansible/big_env.yml --syntax-check
+```
+
+After deployment open every URL in the table, check Grafana Live and a Jenkins
+job with both agents, and verify Nexus image push/pull. Check that Prometheus
+still collects metrics and Grafana can query its existing datasource.

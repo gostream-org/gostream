@@ -2,8 +2,23 @@
 name: jenkins
 
 services:
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:80:80'
+      - '127.0.0.1:${NEXUS_PORT:-8081}:8081'
+    labels:
+      org.gostream.nginx-config.checksum: '${NGINX_CONFIG_CHECKSUM:-}'
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [default, tools]
+    depends_on: [jenkins, nexus]
+
   jenkins:
     image: ${JENKINS_IMAGE:-jenkins/jenkins:lts-jdk21}
+    environment:
+      JENKINS_OPTS: --prefix=/jenkins
     pull_policy: always
     restart: unless-stopped
     ports:
@@ -17,7 +32,7 @@ services:
     healthcheck:
       test:
         - CMD-SHELL
-        - curl -sS --noproxy '*' --max-time 4 -D - -o /dev/null http://127.0.0.1:8080/login | grep -qi '^X-Jenkins:'
+        - curl -sS --noproxy '*' --max-time 4 -D - -o /dev/null http://127.0.0.1:8080/jenkins/login | grep -qi '^X-Jenkins:'
       interval: 5s
       timeout: 5s
       start_period: 90s
@@ -27,8 +42,8 @@ services:
     image: ${NEXUS_IMAGE:-sonatype/nexus3:3.98.3}
     restart: unless-stopped
     stop_grace_period: 1m
-    ports:
-      - '127.0.0.1:${NEXUS_PORT:-8081}:8081'
+    environment:
+      NEXUS_CONTEXT: nexus
     volumes:
       - nexus_data:/nexus-data
 
@@ -41,7 +56,7 @@ services:
       - dockerd
       - --host=unix:///run/build-docker/docker.sock
       - --group=1000
-      - --insecure-registry=nexus:8081
+      - --insecure-registry=nginx:8081
     volumes:
       - docker_builder_socket:/run/build-docker
       - docker_builder_data:/var/lib/docker
@@ -62,7 +77,7 @@ services:
       docker-builder:
         condition: service_healthy
     environment:
-      JENKINS_URL: http://jenkins:8080/
+      JENKINS_URL: http://jenkins:8080/jenkins/
       JENKINS_AGENT_NAME: docker
       JENKINS_AGENT_WORKDIR: /home/jenkins/agent
       JENKINS_WEB_SOCKET: 'true'
@@ -85,7 +100,7 @@ services:
       jenkins:
         condition: service_healthy
     environment:
-      JENKINS_URL: http://jenkins:8080/
+      JENKINS_URL: http://jenkins:8080/jenkins/
       JENKINS_AGENT_NAME: deploy
       JENKINS_AGENT_WORKDIR: /home/jenkins/agent
       JENKINS_WEB_SOCKET: 'true'
@@ -112,6 +127,7 @@ services:
     ports:
       - "127.0.0.1:9000:9000"
     environment:
+      SONAR_WEB_CONTEXT: /sonarqube
       SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
       SONAR_JDBC_USERNAME: sonar
       SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?Set SONAR_DB_PASSWORD}
@@ -156,3 +172,8 @@ volumes:
   sonar_extensions:
   sonar_logs:
   sonar_postgres:
+
+networks:
+  tools:
+    external: true
+    name: gostream-tools
