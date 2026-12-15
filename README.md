@@ -11,12 +11,20 @@ requests across the shared external Docker network `gostream-tools`:
 | Jenkins | http://127.0.0.1:8088/jenkins/ |
 | Nexus | http://127.0.0.1:8088/nexus/ |
 | Grafana | http://127.0.0.1:8088/grafana/ |
+| MinIO Console | http://127.0.0.1:8088/minio/ |
 | Prometheus | http://127.0.0.1:8088/prometheus/ |
 | SonarQube | http://127.0.0.1:8088/sonarqube/ |
 
 Only one SSH port forward is required. Service ports remain internal or bound
 to server loopback for compatibility and diagnostics. The database, exporters
 and build agents do not need browser routes.
+
+MinIO uses the internal S3 endpoint `http://minio:9000`. Only its console
+is proxied. Configure `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD` in
+`/opt/gostream-big-env/minio.env` on the VM. Ansible preserves existing
+credentials and creates the file with user `gostream` and a random password
+only if missing. After editing, run
+`sudo docker compose -f /opt/gostream-big-env/compose.yaml up -d minio`.
 
 ### Deploy
 
@@ -78,14 +86,15 @@ Alternatively put SSH variables in `.env` (see `.env.example`) and run:
 Choose another local port using `./infra/helpers/ci.sh proxy 8888`.
 When changing the browser address, export the matching `GRAFANA_ROOT_URL`
 (e.g. `http://127.0.0.1:8888/grafana/`) before deploying `big_env.yml`, and update
-Jenkins/SonarQube public URL settings. Grafana defaults to the port 8088 URL.
+Jenkins/SonarQube public URL settings. For MinIO export
+`MINIO_BROWSER_REDIRECT_URL=http://127.0.0.1:8888/minio/` before the same deployment. Grafana defaults to the port 8088 URL.
 Ansible reads exported environment variables; the tunnel helper also reads `.env`.
 
 ### Validate
 
 ```bash
 SONAR_DB_PASSWORD=validation-only docker compose -f infra/ci/compose.yaml config --quiet
-docker compose -f infra/big_env/compose.yaml config --quiet
+MINIO_ENV_FILE=/dev/null docker compose -f infra/big_env/compose.yaml config --quiet
 IMAGE_TAG=validation-only docker compose -f compose.deploy.yaml config --quiet
 ansible-playbook -i infra/ansible/inventory.yml infra/ansible/ci.yml infra/ansible/big_env.yml --syntax-check
 ```
