@@ -1,6 +1,35 @@
 name: gostream-big-env
 
 services:
+  minio:
+    networks: [default, tools]
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM golang:1.25-alpine AS builder
+        RUN apk add --no-cache git
+        RUN git clone --depth 1 --branch RELEASE.2025-10-15T17-29-55Z https://github.com/minio/minio.git /src
+        WORKDIR /src
+        RUN CGO_ENABLED=0 go build -p 2 -trimpath -o /minio .
+
+        FROM alpine:3.23
+        RUN apk add --no-cache ca-certificates curl
+        COPY --from=builder /minio /usr/local/bin/minio
+        ENTRYPOINT ["minio"]
+    command: server /data --console-address ":9001"
+    restart: unless-stopped
+    environment:
+      MINIO_BROWSER_REDIRECT_URL: '${MINIO_BROWSER_REDIRECT_URL:-http://127.0.0.1:8088/minio/}'
+    env_file:
+      - ${MINIO_ENV_FILE:-./minio.env}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   grafana:
     networks: [default, tools]
     image: grafana/grafana:13.3.1
@@ -119,6 +148,7 @@ secrets:
     file: ./grafana-admin-password
 
 volumes:
+  minio_data:
   grafana_data:
   prometheus_data:
   loki_data:

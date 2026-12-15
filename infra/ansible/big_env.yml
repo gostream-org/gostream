@@ -1,5 +1,5 @@
 ---
-- name: Deploy the big environment monitoring stack
+- name: Deploy the big environment monitoring stack and MinIO
   hosts: big_env
   become: true
   vars:
@@ -47,6 +47,7 @@
     - name: Configure container recreation when a service configuration changes
       ansible.builtin.copy:
         content: |
+          MINIO_BROWSER_REDIRECT_URL={{ lookup('ansible.builtin.env', 'MINIO_BROWSER_REDIRECT_URL') or 'http://127.0.0.1:8088/minio/' }}
           GRAFANA_ROOT_URL={{ lookup('ansible.builtin.env', 'GRAFANA_ROOT_URL') or 'http://127.0.0.1:8088/grafana/' }}
           PROMETHEUS_CONFIG_CHECKSUM={{ lookup('ansible.builtin.file', big_env_source_dir ~ '/prometheus.yml', rstrip=false) | hash('sha256') }}
           GRAFANA_DATASOURCE_CHECKSUM={{ lookup('ansible.builtin.file', big_env_source_dir ~ '/grafana-datasource.yml', rstrip=false) | hash('sha256') }}
@@ -67,6 +68,18 @@
         force: false
       no_log: true
 
+    - name: Create MinIO credentials only if missing
+      ansible.builtin.copy:
+        content: |
+          MINIO_ROOT_USER=gostream
+          MINIO_ROOT_PASSWORD={{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}
+        dest: "{{ big_env_project_dir }}/minio.env"
+        owner: root
+        group: root
+        mode: "0600"
+        force: false
+      no_log: true
+
     - name: Validate the Prometheus configuration
       ansible.builtin.command:
         argv: [docker, compose, run, --rm, --no-deps, --entrypoint, /bin/promtool, prometheus, check, config, /etc/prometheus/prometheus.yml]
@@ -82,7 +95,7 @@
         - [docker, compose, run, --rm, --no-deps, alloy, validate, /etc/alloy/config.alloy]
       changed_when: false
 
-    - name: Start the monitoring stack
+    - name: Start the monitoring stack and MinIO
       ansible.builtin.command:
         argv: [docker, compose, --progress, plain, up, --detach]
         chdir: "{{ big_env_project_dir }}"
@@ -90,6 +103,17 @@
       changed_when: >-
         (big_env_compose_up.stdout ~ '\n' ~ big_env_compose_up.stderr)
         is search('(?m)\b(Created|Started|Recreated)\s*$')
+
+    - name: Wait for MinIO readiness on the internal network
+      ansible.builtin.command:
+        argv: [docker, compose, exec, -T, minio, curl, -fsS, http://localhost:9000/minio/health/ready]
+        chdir: "{{ big_env_project_dir }}"
+      register: minio_ready
+      changed_when: false
+      until: minio_ready.rc == 0
+      retries: 30
+      delay: 3
+      when: not ansible_check_mode
 
     - name: Wait for the monitoring services to respond
       ansible.builtin.uri:

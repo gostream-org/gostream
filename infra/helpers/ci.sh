@@ -7,7 +7,7 @@ Usage: ./infra/helpers/ci.sh
        ./infra/helpers/ci.sh {proxy|jenkins|nexus|grafana|prometheus|sonarqube|app} [local-port] [remote-port]
 
 By default, forward localhost:8088 to Nginx on server port 80.
-Open /jenkins/, /nexus/, /grafana/, /prometheus/, /sonarqube/, or / (GoStream).
+Open /jenkins/, /nexus/, /grafana/, /minio/, /prometheus/, /sonarqube/, or / (GoStream).
 Use proxy [local-port] [remote-port] to choose ports.
 Individual service tunnels remain available for diagnostics.
 EOF
@@ -59,7 +59,7 @@ open_service_tunnel() {
 }
 
 if (( $# == 0 )); then
-  open_tunnel "Nginx: /jenkins/ /nexus/ /grafana/ /prometheus/ /sonarqube/ /" 8088 80
+  open_tunnel "Nginx: /jenkins/ /nexus/ /grafana/ /minio/ /prometheus/ /sonarqube/ /" 8088 80
 fi
 
 case $1 in
