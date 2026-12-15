@@ -80,12 +80,16 @@ pipeline {
                         unset NEXUS_USERNAME NEXUS_PASSWORD
 
                         for component in backend frontend; do
+                            context="./$component"
+                            if [ "$component" = backend ]; then
+                                context='./backend/user-service'
+                            fi
                             image="$NEXUS_REGISTRY/$NEXUS_DOCKER_REPOSITORY/gostream-$component:$GOSTREAM_IMAGE_TAG"
                             archive="$build_dir/$component.tar"
                             report="trivy-reports/$component.json"
                             printf 'Building and scanning %s\\n' "$image"
                             docker buildx build --pull --no-cache --tag "$image" \\
-                                --output "type=docker,dest=$archive" "./$component"
+                                --output "type=docker,dest=$archive" "$context"
                             trivy image --input "$archive" --insecure --scanners vuln \\
                                 --cache-dir "$JENKINS_AGENT_WORKDIR/.trivy-cache" \\
                                 --skip-version-check --disable-telemetry \\
