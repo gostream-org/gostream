@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { signIn } from '../../../api/authApi'
 import './LoginForm.css'
 
 export default function LoginForm() {
   const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    if (submitting) return
     const data = new FormData(event.currentTarget)
     const email = String(data.get('email') || '').trim()
     const password = String(data.get('password') || '')
@@ -22,7 +25,15 @@ export default function LoginForm() {
       event.currentTarget.elements.namedItem(Object.keys(nextErrors)[0]).focus()
       return
     }
-    setMessage('Sign-in will be available once the server is connected.')
+    setSubmitting(true)
+    try {
+      await signIn({ email, password })
+      setMessage('Signed in successfully.')
+    } catch (error) {
+      setMessage(error.message)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   function clearFeedback(event) {
@@ -42,6 +53,7 @@ export default function LoginForm() {
           autoComplete="username"
           placeholder="you@example.com"
           required
+          readOnly={submitting}
           onChange={clearFeedback}
           aria-invalid={Boolean(errors.email)}
           aria-describedby={errors.email ? 'email-error' : undefined}
@@ -62,6 +74,7 @@ export default function LoginForm() {
             autoComplete="current-password"
             placeholder="Enter your password"
             required
+            readOnly={submitting}
             onChange={clearFeedback}
             aria-invalid={Boolean(errors.password)}
             aria-describedby={errors.password ? 'password-error' : undefined}
@@ -86,8 +99,8 @@ export default function LoginForm() {
       <Link className="auth-link forgot-link" to="/forgot-password">
         Forgot password?
       </Link>
-      <button className="login-submit" type="submit">
-        Sign in <span aria-hidden="true">→</span>
+      <button className="login-submit" type="submit" disabled={submitting}>
+        {submitting ? 'Signing in…' : 'Sign in'}
       </button>
       <div aria-live="polite" role="status">
         {message && <p className="form-message">{message}</p>}

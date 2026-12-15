@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { registerAccount, requestPasswordReset } from '../../../api/authApi'
 import './LoginForm.css'
 
 export default function AccountForm({ mode }) {
   const registering = mode === 'register'
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const fields = [
     ...(registering
@@ -46,11 +48,13 @@ export default function AccountForm({ mode }) {
       : []),
   ]
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    if (submitting) return
     const values = Object.fromEntries(new FormData(event.currentTarget))
+    const email = values.email.trim()
     const next = {}
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()))
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       next.email = 'Please enter a valid email address.'
     if (registering) {
       if (!values.displayName.trim()) next.displayName = 'Please enter your display name.'
@@ -66,11 +70,24 @@ export default function AccountForm({ mode }) {
       event.currentTarget.elements.namedItem(firstInvalid.name).focus()
       return
     }
-    setMessage(
-      registering
-        ? 'Registration is not available yet. No account has been created.'
-        : 'Password recovery is not available yet. No email has been sent.',
-    )
+    setSubmitting(true)
+    try {
+      if (registering) {
+        await registerAccount({
+          displayName: values.displayName.trim(),
+          email,
+          password: values.password,
+        })
+        setMessage('Account created. You can now sign in.')
+      } else {
+        await requestPasswordReset({ email })
+        setMessage('If an account exists for this address, you’ll receive a password reset link.')
+      }
+    } catch (error) {
+      setMessage(error.message)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   function clearFeedback(event) {
@@ -96,6 +113,7 @@ export default function AccountForm({ mode }) {
             placeholder={field.placeholder}
             maxLength={field.maxLength}
             required
+            readOnly={submitting}
             onChange={clearFeedback}
             aria-invalid={Boolean(errors[field.name])}
             aria-describedby={
@@ -129,8 +147,8 @@ export default function AccountForm({ mode }) {
           Show passwords
         </label>
       )}
-      <button className="login-submit" type="submit">
-        {registering ? 'Create account' : 'Send reset link'} <span aria-hidden="true">→</span>
+      <button className="login-submit" type="submit" disabled={submitting}>
+        {submitting ? 'Submitting…' : registering ? 'Create account' : 'Send reset link'}
       </button>
       <div role="status" aria-live="polite">
         {message && <p className="form-message">{message}</p>}

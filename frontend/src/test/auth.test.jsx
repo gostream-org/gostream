@@ -1,7 +1,28 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../api/client'
 import App from '../app/App'
+
+const defaultAdapter = api.defaults.adapter
+
+afterEach(() => {
+  api.defaults.adapter = defaultAdapter
+})
+
+function mockApiResponse(status) {
+  const request = vi.fn()
+  api.defaults.adapter = async (config) => {
+    request(
+      api.getUri(config),
+      config.method,
+      config.headers.getContentType(),
+      JSON.parse(config.data),
+    )
+    return { status, data: '', headers: {}, config }
+  }
+  return request
+}
 
 function openPage(path) {
   window.history.replaceState({}, '', path)
@@ -75,16 +96,29 @@ describe('Login', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
   })
 
-  it('shows the backend placeholder for valid input and clears it on editing', async () => {
+  it('sends credentials to the login API and confirms success', async () => {
+    const request = mockApiResponse(204)
     const user = openPage('/login')
     await user.type(screen.getByLabelText('Email address'), 'test@example.com')
     await user.type(screen.getByLabelText('Password', { exact: true }), 'example-password')
     await user.click(signIn())
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Sign-in will be available once the server is connected.',
-    )
+    expect(await screen.findByText('Signed in successfully.')).toBeVisible()
+    expect(request).toHaveBeenCalledExactlyOnceWith('/api/auth/login', 'post', 'application/json', {
+      email: 'test@example.com',
+      password: 'example-password',
+    })
     await user.type(screen.getByLabelText('Password', { exact: true }), '!')
     expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('shows an error when the API rejects the credentials', async () => {
+    mockApiResponse(401)
+    const user = openPage('/login')
+    await user.type(screen.getByLabelText('Email address'), 'test@example.com')
+    await user.type(screen.getByLabelText('Password', { exact: true }), 'example-password')
+    await user.click(signIn())
+    expect(await screen.findByText('Email or password is incorrect.')).toBeVisible()
+    expect(signIn()).toBeEnabled()
   })
 })
 
@@ -115,6 +149,7 @@ describe('Registration', () => {
   })
 
   it('rejects mismatched passwords and allows correction by editing the password', async () => {
+    const request = mockApiResponse(201)
     const user = openPage('/register')
     await fillRegistration(user, {
       password: 'example-password',
@@ -125,11 +160,20 @@ describe('Registration', () => {
     expect(screen.getByLabelText('Confirm password')).toHaveAccessibleDescription(
       'Passwords do not match.',
     )
+    expect(request).not.toHaveBeenCalled()
     await user.type(screen.getByLabelText('Password', { exact: true }), '!')
     expect(screen.getByLabelText('Confirm password')).toHaveAttribute('aria-invalid', 'false')
     await user.click(register())
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Registration is not available yet. No account has been created.',
+    expect(await screen.findByText('Account created. You can now sign in.')).toBeVisible()
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/api/auth/register',
+      'post',
+      'application/json',
+      {
+        displayName: 'Test user',
+        email: 'test@example.com',
+        password: 'example-password!',
+      },
     )
   })
 
@@ -147,6 +191,7 @@ describe('Registration', () => {
 
 describe('Password recovery', () => {
   it('rejects invalid email and permits a corrected address', async () => {
+    const request = mockApiResponse(202)
     const user = openPage('/forgot-password')
     await user.type(screen.getByLabelText('Email address'), 'invalid-email')
     await user.click(screen.getByRole('button', { name: 'Send reset link' }))
@@ -154,13 +199,20 @@ describe('Password recovery', () => {
     expect(screen.getByLabelText('Email address')).toHaveAccessibleDescription(
       'Please enter a valid email address.',
     )
+    expect(request).not.toHaveBeenCalled()
     await user.clear(screen.getByLabelText('Email address'))
     await user.type(screen.getByLabelText('Email address'), 'test@example.com')
     await user.click(screen.getByRole('button', { name: 'Send reset link' }))
-    await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Password recovery is not available yet. No email has been sent.',
+    expect(
+      await screen.findByText(
+        'If an account exists for this address, you’ll receive a password reset link.',
       ),
+    ).toBeVisible()
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/api/auth/forgot-password',
+      'post',
+      'application/json',
+      { email: 'test@example.com' },
     )
   })
 })
