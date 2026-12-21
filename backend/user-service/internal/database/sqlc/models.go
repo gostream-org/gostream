@@ -15,3 +15,9 @@ type Profile struct {
 	DisplayName string
 	CreatedAt   pgtype.Timestamptz
 }
+
+type Session struct {
+	TokenHash []byte
+	ProfileID int64
+	ExpiresAt pgtype.Timestamptz
+}
