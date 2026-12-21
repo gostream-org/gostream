@@ -1,24 +1,27 @@
-# Keycloak na pis07
+# Keycloak on pis07
 
-Playbook `keycloak.yml` jest przeznaczony dla istniejących projektów
-`gostream-big-env` i `jenkins` w /opt. Wymaga działającego Nginx i sieci
-`gostream-tools`. Uruchamia Keycloak i jego PostgreSQL, sprawdza składnię
-Nginx i aktualizuje tylko proxy w projekcie CI. Odtworzenie Nginx może na
-chwilę przerwać dostęp przez tunel. Playbook aktualizuje pliki compose.yaml
-i nginx.conf z repozytorium i tworzy kopie zastępowanych plików.
+The `keycloak.yml` playbook targets the existing `gostream-big-env` and
+`jenkins` Compose projects under `/opt`. It requires a running Nginx instance
+and the `gostream-tools` network.
 
-## Ustawienie hasła przed pierwszym wdrożeniem
+The playbook backs up the existing `compose.yaml` and `nginx.conf` files
+before replacing them with the versions from the repository. It starts
+Keycloak and its PostgreSQL database, validates the Nginx configuration,
+and updates only the reverse proxy in the CI project. Recreating Nginx
+may briefly interrupt access through the SSH tunnel.
 
-Na VM utwórz plik z własnym hasłem. Wpisz samo hasło w jednej linii.
-Poniższe polecenie ukrywa wpisywane znaki i zastępuje zawartość pliku
-dopiero po podaniu niepustej wartości.
+## Set the admin password before the first deployment
+
+On the VM, make sure `/opt/gostream-big-env` exists. Run the following
+command to save your password as a single line. It hides your input and
+overwrites the file only if you enter at least one non-whitespace character.
 
 ```sh
 sudo bash -c '
 set -eu
 umask 077
 file=/opt/gostream-big-env/keycloak-admin-password
-read -rsp "Hasło admina Keycloak: " password
+read -rsp "Keycloak admin password: " password
 echo
 [[ "$password" =~ [^[:space:]] ]] || exit 1
 printf "%s\n" "$password" > "$file"
@@ -27,31 +30,36 @@ chmod 0440 "$file"
 '
 ```
 
-Katalog /opt/gostream-big-env musi istnieć. Ansible sprawdza plik i ustawia
-uprawnienia bez generowania lub zmiany jego zawartości. Brak pliku, pusta
-wartość lub wiele linii zatrzymają wdrożenie. Hasło jest używane przy
-pierwszej inicjalizacji bazy Keycloaka. Późniejsze zmiany hasła wykonaj
-w panelu administracyjnym i osobno zaktualizuj plik.
+Ansible checks the file and sets its permissions without generating or
+changing the password. Deployment stops if the file is missing, blank,
+or contains more than one line.
 
-## Uruchomienie z katalogu repozytorium
+Keycloak uses this password when it first initializes its database.
+To change the password later, update it in the Admin Console and then
+update the file separately.
 
-Po skonfigurowaniu SSH do mion i pis07 oraz zainstalowaniu ansible-core
-ustaw JENKINS_SSH_USER na swój login uczelniany. Opcja -K pyta o hasło sudo
-na VM. Przy logowaniu hasłem do serwera pośredniego najpierw zestaw połączenie
-SSH do mion z multipleksowaniem lub użyj klucza.
+## Run the playbook from the repository root
+
+Set up SSH access to `mion` and `pis07`, then install `ansible-core`.
+Replace `LOGIN` with your university username in all commands. The `-K`
+option prompts for the sudo password on the VM. If the jump host requires
+a password, first open a multiplexed SSH connection to `mion` or use an SSH key.
 
 ```sh
 export JENKINS_SSH_USER=LOGIN
 ansible-playbook -i infra/ansible/inventory.yml infra/ansible/keycloak.yml -K
 ```
 
-Dla SSH z hasłami na obu hostach można zamiast tego otworzyć w pierwszym terminalu
-tunel do portu SSH VM i skierować Ansible na ten lokalny port w drugim terminalu.
-Zweryfikuj klucze hostów przy pierwszym połączeniu.
+If both hosts require SSH passwords, you can use two terminals instead.
+Verify each host key the first time you connect.
+
+In the first terminal, open a tunnel to the VM's SSH port and leave it running.
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:2222:192.168.162.227:22 LOGIN@mion.elka.pw.edu.pl
 ```
+
+In the second terminal, check the hostname and run Ansible through the tunnel.
 
 ```sh
 export JENKINS_SSH_USER=LOGIN
@@ -60,42 +68,58 @@ ansible-playbook -i infra/ansible/inventory.yml infra/ansible/keycloak.yml -kK \
   -e ansible_host=127.0.0.1 -e ansible_port=2222 -e 'ansible_ssh_common_args='
 ```
 
-## Weryfikacja
+## Verify the deployment
+
+Open an SSH tunnel to Nginx on the VM.
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8088:127.0.0.1:80 \
   -J LOGIN@mion.elka.pw.edu.pl LOGIN@192.168.162.227
 ```
 
-W drugim terminalu sprawdź adres wystawcy.
+In a second terminal, fetch the OpenID Connect discovery document and
+check the `issuer` field.
 
 ```sh
 curl -fsS http://localhost:8088/keycloak/realms/gostream/.well-known/openid-configuration
 ```
 
-- Panel administratora jest dostępny pod http://localhost:8088/keycloak/admin/.
-- Issuer to `http://localhost:8088/keycloak/realms/gostream`.
-- Klient poufny `gostream-backend` wymaga PKCE S256 i callbacku
-  `http://localhost:8088/api/auth/callback`. Korzystaj z nazwy localhost.
-- HTTP jest przeznaczone tylko dla środowiska dostępnego przez tunel SSH.
-  Przy udostępnieniu publicznym wymagane są HTTPS i zmiana adresów.
-- Keycloak pracuje jako pojedyncza instancja z lokalnym cache. PostgreSQL
-  używa prywatnej sieci identity i wolumenu keycloak_data. Porty usług
-  tożsamości nie są publikowane na hoście.
+- Open the [Admin Console](http://localhost:8088/keycloak/admin/).
+- The expected issuer is `http://localhost:8088/keycloak/realms/gostream`.
+- The confidential client `gostream-backend` requires PKCE with S256 and
+  the callback URL `http://localhost:8088/api/auth/callback`. Use the
+  hostname `localhost` in your browser.
+- This HTTP configuration is intended only for access through the SSH
+  tunnel. Before enabling public access, configure HTTPS and update the URLs.
+- Keycloak runs as a single instance with a local cache. PostgreSQL uses
+  the private `identity` network and the `keycloak_data` volume. Neither
+  service publishes ports on the host.
 
-## Sekrety i kolejne wdrożenia
+## Secrets and subsequent deployments
 
-Plik zawiera samo hasło. Katalog jest dostępny dla roota, a Compose montuje
-plik tylko do odczytu w kontenerze Keycloaka. Hasło nie trafia do plików
-.env. Po zmianie hasła w panelu plik nadal zawiera wartość startową.
-Plik keycloak-db.env przechowuje dane bazy, a keycloak.env zawiera wyłącznie
-GOSTREAM_CLIENT_SECRET. Utwórz stałe konto administracyjne w master
-i usuń tymczasowe konto po sprawdzeniu dostępu. Zachowaj kopie sekretów
-i bazy. Import przy starcie pomija istniejący realm. Edycja pliku JSON
-lub zmiana hasła w pliku env nie aktualizuje istniejących kont ani klienta.
+The `keycloak-admin-password` file contains only the initial password.
+Only root can access its parent directory. Compose mounts the file
+read-only in the Keycloak container. The admin password stays out of
+`.env` files. Changing it in the Admin Console leaves the file unchanged.
 
-Osobny krok po wdrożeniu infrastruktury to konfiguracja aplikacji ze STREAM-30.
-Backend potrzebuje dostępu do sieci gostream-tools, OIDC_DIAL_ADDR=keycloak:8080,
-OIDC_ISSUER, OIDC_REDIRECT_URL, OIDC_CLIENT_ID i OIDC_CLIENT_SECRET.
-Ścieżka /keycloak jest zachowana również wewnątrz sieci. Ten playbook
-nie wdraża backendu ani nie zmienia poświadczeń Jenkinsa.
+The `keycloak-db.env` file stores database credentials. The `keycloak.env`
+file contains only `GOSTREAM_CLIENT_SECRET`. Create a permanent administrator
+account in the `master` realm, verify that you can sign in, and then remove
+the temporary account. Back up the secrets and the database.
+
+Keycloak skips existing realms during startup import. Editing the realm
+JSON or changing a password in an environment file does not update
+existing accounts or the client.
+
+After deploying the infrastructure, configure the application from
+`STREAM-30` separately. The backend needs access to the `gostream-tools`
+network and the following environment variables.
+
+- `OIDC_DIAL_ADDR=keycloak:8080`
+- `OIDC_ISSUER`
+- `OIDC_REDIRECT_URL`
+- `OIDC_CLIENT_ID`
+- `OIDC_CLIENT_SECRET`
+
+Internal requests also use the `/keycloak` path. The playbook does not
+deploy the backend or change Jenkins credentials.
