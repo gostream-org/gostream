@@ -1,0 +1,228 @@
+openapi: 3.0.3
+info:
+  title: GoStream User Service
+  version: 1.0.0
+  description: |
+    Logowanie i rejestrację rozpocznij przez nawigację przeglądarki.
+    Keycloak obsługuje dane logowania. Po powrocie do aplikacji GoStream
+    używa własnej sesji ważnej 30 minut. Przy wyłączonym OIDC operacje
+    konta zwracają 503. Dla każdej trasy GET dostępny jest również HEAD.
+servers:
+  - url: http://localhost:3000/api
+    description: Lokalny Nginx
+paths:
+  /auth/login:
+    get:
+      operationId: login
+      summary: Rozpocznij logowanie
+      description: Wymusza ponowne uwierzytelnienie w Keycloaku.
+      responses:
+        '302':
+          $ref: '#/components/responses/StartLogin'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /auth/register:
+    get:
+      operationId: register
+      summary: Przejdź do formularza rejestracji w Keycloaku
+      responses:
+        '302':
+          $ref: '#/components/responses/StartLogin'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /auth/callback:
+    get:
+      operationId: completeLogin
+      summary: Obsłuż powrót z Keycloaka
+      description: |
+        Wywoływane przez przekierowanie przeglądarki. Po sprawdzeniu state,
+        PKCE i tokenu ID serwis tworzy lub odnajduje profil oraz otwiera sesję.
+        W HTTPS nazwy ciasteczek mają prefiks __Host-.
+      parameters:
+        - in: cookie
+          name: gostream_login
+          required: true
+          description: Jednorazowy sekret PKCE z przeglądarki rozpoczynającej logowanie.
+          schema:
+            type: string
+        - in: query
+          name: state
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: code
+          description: Kod autoryzacji. Przy odmowie dostępu może go brakować.
+          schema:
+            type: string
+        - in: query
+          name: error
+          description: Błąd zwrócony przez dostawcę zamiast kodu.
+          schema:
+            type: string
+      responses:
+        '303':
+          description: Sukces lub nieudane logowanie przy poprawnym state.
+          headers:
+            Location:
+              schema:
+                type: string
+                enum: ['/', '/login?error=login']
+            Set-Cookie:
+              description: Usunięcie ciasteczka logowania. Przy sukcesie osobny nagłówek ustawia sesję.
+              schema:
+                type: string
+              example: 'gostream_session=opaque; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax'
+        '400':
+          description: Brak ciasteczka logowania lub niezgodny state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {error: Bad Request}
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Zakończ lokalną sesję GoStream
+      description: |
+        Operacja działa także bez aktywnej sesji. Czyści oba ciasteczka aplikacji.
+        Sesja SSO w Keycloaku pozostaje aktywna.
+      security:
+        - session: []
+        - {}
+      parameters:
+        - name: Origin
+          in: header
+          required: true
+          description: Musi odpowiadać schematowi, hostowi i portowi adresu callbacku.
+          schema:
+            type: string
+          example: http://localhost:3000
+      responses:
+        '204':
+          description: Wylogowano lub sesja już nie istniała.
+          headers:
+            Set-Cookie:
+              description: Dwa nagłówki wygaszają ciasteczka logowania i sesji.
+              schema:
+                type: string
+        '403':
+          description: Brak nagłówka Origin lub niezgodne źródło żądania.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {error: Forbidden}
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/users/me:
+    get:
+      operationId: getCurrentUser
+      summary: Pobierz profil zalogowanego użytkownika
+      security:
+        - session: []
+      responses:
+        '200':
+          description: Lokalny profil GoStream.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, displayName]
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+                  displayName:
+                    type: string
+              example: {id: 42, displayName: Anna Kowalska}
+        '401':
+          description: Brak sesji, sesja wygasła lub została unieważniona.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: {error: Unauthorized}
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /health:
+    get:
+      operationId: health
+      summary: Sprawdź połączenie z PostgreSQL
+      responses:
+        '200':
+          description: Baza odpowiada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [ok]}
+        '503':
+          description: Baza nie odpowiedziała poprawnie w ciągu dwóch sekund.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {type: string, enum: [unavailable]}
+    head:
+      operationId: healthProbe
+      summary: Sprawdź gotowość kontenera bez pobierania treści
+      responses:
+        '200':
+          description: Baza odpowiada.
+        '503':
+          description: Baza niedostępna.
+  /hello:
+    get:
+      operationId: hello
+      summary: Sprawdź połączenie z API przez proxy
+      responses:
+        '200':
+          description: Odpowiedź kontrolna używana przy wdrożeniu.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: {type: string, enum: ['Hello from Go!']}
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: gostream_session
+      description: W HTTPS ciasteczko nosi nazwę __Host-gostream_session i ma flagę Secure.
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+  responses:
+    StartLogin:
+      description: Przekierowanie do Keycloaka z parametrami OIDC i PKCE.
+      headers:
+        Location:
+          schema:
+            type: string
+            format: uri
+        Set-Cookie:
+          description: Ciasteczko ważne pięć minut. W HTTPS ma prefiks __Host- i flagę Secure.
+          schema:
+            type: string
+          example: 'gostream_login=opaque; Path=/; Max-Age=300; HttpOnly; SameSite=Lax'
+    Unavailable:
+      description: OIDC nie jest skonfigurowane lub operacja na bazie danych nie powiodła się.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: {error: Service Unavailable}

@@ -1,5 +1,6 @@
 # GoStream user-service
 
+[Specyfikacja OpenAPI 3.0.3](api/openapi.yaml) opisuje endpointy, sesję i przekierowania OIDC.
 Moduł Go z routerem Chi. Kontener zachowuje nazwę backend w Compose i nasłuchuje
 na porcie 8080. Dockerfile znajduje się w katalogu backend. Logowanie odbywa się przez Keycloak.
 
