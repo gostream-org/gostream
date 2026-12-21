@@ -152,3 +152,19 @@
   white-space: nowrap;
   border: 0;
 }
+
+.account-action {
+  display: block;
+  width: 100%;
+  margin-top: 20px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: white;
+  text-align: center;
+  font-weight: 600;
+}
+
+.account-action:hover {
+  background: var(--accent-hover);
+}
