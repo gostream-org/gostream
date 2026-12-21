@@ -1,6 +1,27 @@
 name: gostream-preview
 services:
+  user-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gostream_users
+      POSTGRES_USER: gostream
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?set USER_DB_PASSWORD}
+    volumes:
+      - user_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gostream -d gostream_users"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
+    environment:
+      DATABASE_URL: postgres://gostream@user-db:5432/gostream_users?sslmode=disable
+      PGPASSWORD: ${USER_DB_PASSWORD:?set USER_DB_PASSWORD}
+    depends_on:
+      user-db:
+        condition: service_healthy
     image: 127.0.0.1:8081/gostream/gostream-backend:${IMAGE_TAG:?set IMAGE_TAG}
     restart: unless-stopped
     healthcheck:
@@ -23,3 +44,6 @@ networks:
   tools:
     external: true
     name: gostream-tools
+
+volumes:
+  user_data:
