@@ -7,6 +7,32 @@ Nginx i aktualizuje tylko proxy w projekcie CI. Odtworzenie Nginx może na
 chwilę przerwać dostęp przez tunel. Playbook aktualizuje pliki compose.yaml
 i nginx.conf z repozytorium i tworzy kopie zastępowanych plików.
 
+## Ustawienie hasła przed pierwszym wdrożeniem
+
+Na VM utwórz plik z własnym hasłem. Wpisz samo hasło w jednej linii.
+Poniższe polecenie ukrywa wpisywane znaki i zastępuje zawartość pliku
+dopiero po podaniu niepustej wartości.
+
+```sh
+sudo bash -c '
+set -eu
+umask 077
+file=/opt/gostream-big-env/keycloak-admin-password
+read -rsp "Hasło admina Keycloak: " password
+echo
+[[ "$password" =~ [^[:space:]] ]] || exit 1
+printf "%s\n" "$password" > "$file"
+chown root:root "$file"
+chmod 0440 "$file"
+'
+```
+
+Katalog /opt/gostream-big-env musi istnieć. Ansible sprawdza plik i ustawia
+uprawnienia bez generowania lub zmiany jego zawartości. Brak pliku, pusta
+wartość lub wiele linii zatrzymają wdrożenie. Hasło jest używane przy
+pierwszej inicjalizacji bazy Keycloaka. Późniejsze zmiany hasła wykonaj
+w panelu administracyjnym i osobno zaktualizuj plik.
+
 ## Uruchomienie z katalogu repozytorium
 
 Po skonfigurowaniu SSH do mion i pis07 oraz zainstalowaniu ansible-core
@@ -58,12 +84,6 @@ curl -fsS http://localhost:8088/keycloak/realms/gostream/.well-known/openid-conf
   tożsamości nie są publikowane na hoście.
 
 ## Sekrety i kolejne wdrożenia
-
-Ansible tworzy hasło startowe konta admin tylko raz. Na pis07 odczytasz je poleceniem
-
-```sh
-sudo cat /opt/gostream-big-env/keycloak-admin-password
-```
 
 Plik zawiera samo hasło. Katalog jest dostępny dla roota, a Compose montuje
 plik tylko do odczytu w kontenerze Keycloaka. Hasło nie trafia do plików

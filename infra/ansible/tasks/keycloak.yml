@@ -1,4 +1,35 @@
 ---
+- name: Check for the manually supplied Keycloak admin password
+  ansible.builtin.stat:
+    path: "{{ big_env_project_dir }}/keycloak-admin-password"
+    get_checksum: false
+    get_mime: false
+  register: admin_password_file
+
+- name: Require a nonempty regular file before starting Keycloak
+  ansible.builtin.assert:
+    that:
+      - admin_password_file.stat.isreg | default(false)
+      - admin_password_file.stat.size | default(0) | int > 0
+    fail_msg: "Set the initial admin password in {{ big_env_project_dir }}/keycloak-admin-password first. See infra/ansible/KEYCLOAK.md."
+
+- name: Check for exactly one nonblank line without printing the password
+  ansible.builtin.command:
+    argv:
+      - awk
+      - 'NR == 1 && /[^[:space:]]/ && !/\r/ { valid = 1 } END { exit !(NR == 1 && valid) }'
+      - "{{ big_env_project_dir }}/keycloak-admin-password"
+  check_mode: false
+  changed_when: false
+
+- name: Allow the Keycloak container to read the existing password via GID 0
+  ansible.builtin.file:
+    path: "{{ big_env_project_dir }}/keycloak-admin-password"
+    state: file
+    owner: root
+    group: root
+    mode: "0440"
+
 - name: Install GoStream realm for initial Keycloak import
   ansible.builtin.copy:
     src: "{{ big_env_source_dir }}/gostream-realm.json"
@@ -19,18 +50,6 @@
     owner: root
     group: root
     mode: "0600"
-    force: false
-  no_log: true
-  diff: false
-
-- name: Generate the initial Keycloak admin password once
-  ansible.builtin.copy:
-    content: "{{ lookup('ansible.builtin.password', '/dev/null', length=48, chars=['ascii_letters', 'digits']) }}\n"
-    dest: "{{ big_env_project_dir }}/keycloak-admin-password"
-    owner: root
-    # The unprivileged Keycloak process runs with GID 0.
-    group: root
-    mode: "0440"
     force: false
   no_log: true
   diff: false

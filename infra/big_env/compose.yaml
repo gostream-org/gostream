@@ -25,7 +25,7 @@ services:
       - /usr/bin/bash
       - -ec
       - |
-        IFS= read -r KC_BOOTSTRAP_ADMIN_PASSWORD < /run/secrets/keycloak_admin_password
+        KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/keycloak_admin_password)"
         test -n "$$KC_BOOTSTRAP_ADMIN_PASSWORD"
         export KC_BOOTSTRAP_ADMIN_PASSWORD
         exec /opt/keycloak/bin/kc.sh start --import-realm
