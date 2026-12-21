@@ -1,8 +1,7 @@
 # GoStream user-service
 
 Moduł Go z routerem Chi. Kontener zachowuje nazwę backend w Compose i nasłuchuje
-na porcie 8080. Dockerfile znajduje się w katalogu backend. Logowanie przez
-Keycloak będzie dodane w kolejnym etapie.
+na porcie 8080. Dockerfile znajduje się w katalogu backend. Logowanie odbywa się przez Keycloak.
 
 ## Uruchomienie z katalogu repozytorium
 
@@ -60,9 +59,19 @@ Go na hoście pomiń OIDC_DIAL_ADDR. Bez zmiennych OIDC serwis działa bez disco
 (np. preview). Przy częściowej konfiguracji zwraca błąd startowy.
 
 Klient gostream-backend używa Authorization Code z PKCE S256.
-Adres http://localhost:3000/api/auth/callback jest zarezerwowany dla kolejnego
-etapu. Obecnie backend sprawdza discovery podczas startu. Test integracyjny
-wykonuje wymianę kodu bez uruchamiania callbacku i sesji aplikacji.
+Uruchom cały stos przez `docker compose up -d --wait --build` i otwórz
+http://localhost:3000. Użyj nazwy localhost zgodnej z adresem callbacku.
+
+GET /api/auth/login i /api/auth/register przekierowują do Keycloaka.
+GET /api/auth/callback sprawdza state, wymienia kod z PKCE i weryfikuje ID token
+oraz nonce. Pierwsze logowanie zakłada profil na podstawie iss i sub.
+PostgreSQL przechowuje skrót losowego identyfikatora sesji. Tokeny Keycloaka
+są odrzucane po weryfikacji. Sesja GoStream wygasa po 30 minutach.
+GET /api/v1/users/me zwraca id i displayName albo 401.
+POST /api/auth/logout wymaga Origin zgodnego z adresem aplikacji i usuwa
+sesję GoStream. Sesja SSO Keycloaka pozostaje aktywna. Kolejne logowanie
+wymusza ponowne uwierzytelnienie. Wylogowanie w samym Keycloaku nie unieważnia
+wcześniej utworzonej sesji GoStream. Bez konfiguracji OIDC API kont zwraca 503.
 
 Aby uruchomić test na jednorazowym realmie lokalnym, utwórz zwykłego użytkownika
 check@example.com z uzupełnionym imieniem, nazwiskiem i stałym hasłem testowym.

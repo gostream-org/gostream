@@ -11,6 +11,7 @@ import (
 	"github.com/gostream-org/gostream/user-service/internal/auth"
 	"github.com/gostream-org/gostream/user-service/internal/config"
 	"github.com/gostream-org/gostream/user-service/internal/database"
+	"github.com/gostream-org/gostream/user-service/internal/database/sqlc"
 	"github.com/gostream-org/gostream/user-service/internal/server"
 )
 
@@ -36,11 +37,14 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
+	var sessions *auth.Sessions
 	if cfg.OIDC != nil {
-		if _, err := auth.New(ctx, *cfg.OIDC); err != nil {
+		client, err := auth.New(ctx, *cfg.OIDC)
+		if err != nil {
 			return err
 		}
+		sessions = auth.NewSessions(client, sqlc.New(pool))
 		slog.Info("OIDC discovery completed", "issuer", cfg.OIDC.Issuer)
 	}
-	return server.Run(ctx, cfg.Port, server.NewRouter(pool))
+	return server.Run(ctx, cfg.Port, server.NewRouter(pool, sessions))
 }

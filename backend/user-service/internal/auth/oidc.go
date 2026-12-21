@@ -26,6 +26,7 @@ type Client struct {
 type Identity struct {
 	Issuer  string   `json:"iss"`
 	Subject string   `json:"sub"`
+	Name    string   `json:"name"`
 	Roles   []string `json:"roles"`
 }
 
