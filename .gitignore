@@ -6,3 +6,6 @@ dist/
 
 frontend/node_modules
 minio.env
+/infra/big_env/keycloak.env
+/infra/big_env/keycloak-db.env
+/infra/big_env/keycloak-admin-password

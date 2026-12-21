@@ -1,0 +1,4 @@
+.env
+*.env
+grafana-admin-password
+keycloak-admin-password

@@ -1,5 +1,5 @@
 ---
-- name: Deploy the big environment monitoring stack and MinIO
+- name: Deploy the big environment monitoring stack, MinIO and Keycloak
   hosts: big_env
   become: true
   vars:
@@ -39,6 +39,7 @@
         mode: "0644"
       loop:
         - compose.yaml
+        - .dockerignore
         - grafana-datasource.yml
         - prometheus.yml
         - loki.yml
@@ -80,6 +81,9 @@
         force: false
       no_log: true
 
+    - name: Prepare Keycloak configuration and credentials
+      ansible.builtin.import_tasks: tasks/keycloak.yml
+
     - name: Validate the Prometheus configuration
       ansible.builtin.command:
         argv: [docker, compose, run, --rm, --no-deps, --entrypoint, /bin/promtool, prometheus, check, config, /etc/prometheus/prometheus.yml]
@@ -95,7 +99,7 @@
         - [docker, compose, run, --rm, --no-deps, alloy, validate, /etc/alloy/config.alloy]
       changed_when: false
 
-    - name: Start the monitoring stack and MinIO
+    - name: Start the monitoring stack, MinIO and Keycloak
       ansible.builtin.command:
         argv: [docker, compose, --progress, plain, up, --detach]
         chdir: "{{ big_env_project_dir }}"

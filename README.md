@@ -1,5 +1,6 @@
 # GoStream project
 
+See [Keycloak on pis07](infra/ansible/KEYCLOAK.md) for the SSH tunnel and targeted Ansible deployment.
 ## One SSH tunnel for all applications
 
 Nginx in the CI stack listens on server `127.0.0.1:80`. It routes browser
