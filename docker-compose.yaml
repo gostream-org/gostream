@@ -15,10 +15,55 @@ services:
       timeout: 5s
       retries: 10
 
+  keycloak-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - keycloak_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://localhost:8180
+      KC_HEALTH_ENABLED: "true"
+      GOSTREAM_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./infra/keycloak/gostream-realm.json:/opt/keycloak/data/import/gostream-realm.json:ro
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/localhost/9000; printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3; grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
   backend:
     build:
       context: ./backend
     environment:
+      OIDC_ISSUER: http://localhost:8180/realms/gostream
+      OIDC_DIAL_ADDR: keycloak:8080
+      OIDC_CLIENT_ID: gostream-backend
+      OIDC_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
+      OIDC_REDIRECT_URL: http://localhost:3000/api/auth/callback
       PORT: "8080"
       DATABASE_URL: "postgres://youtube:youtube@database:5432/youtube?sslmode=disable"
     expose:
@@ -29,6 +74,8 @@ services:
       timeout: 2s
       retries: 10
     depends_on:
+      keycloak:
+        condition: service_healthy
       database:
         condition: service_healthy
 
@@ -44,3 +91,4 @@ services:
 volumes:
   postgres_data:
 
+  keycloak_data:

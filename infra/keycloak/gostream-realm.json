@@ -1,0 +1,48 @@
+{
+  "realm": "gostream",
+  "enabled": true,
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "registrationEmailAsUsername": true,
+  "roles": {
+    "realm": [
+      {"name": "user"},
+      {"name": "moderator"},
+      {"name": "admin"},
+      {
+        "name": "default-roles-gostream",
+        "composite": true,
+        "composites": {"realm": ["user"]}
+      }
+    ]
+  },
+  "defaultRole": {"name": "default-roles-gostream"},
+  "clients": [
+    {
+      "clientId": "gostream-backend",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${GOSTREAM_CLIENT_SECRET}",
+      "redirectUris": ["http://localhost:3000/api/auth/callback"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "attributes": {"pkce.code.challenge.method": "S256"},
+      "protocolMappers": [
+        {
+          "name": "realm roles in ID token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}
