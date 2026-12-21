@@ -1,0 +1,48 @@
+---
+- name: Install GoStream realm for initial Keycloak import
+  ansible.builtin.copy:
+    src: "{{ big_env_source_dir }}/gostream-realm.json"
+    dest: "{{ big_env_project_dir }}/gostream-realm.json"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Generate the shared database password once
+  vars:
+    db_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=48, chars=['ascii_letters', 'digits']) }}"
+  ansible.builtin.copy:
+    content: |
+      {% set password = db_password %}
+      POSTGRES_PASSWORD={{ password }}
+      KC_DB_PASSWORD={{ password }}
+    dest: "{{ big_env_project_dir }}/keycloak-db.env"
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+  no_log: true
+  diff: false
+
+- name: Generate the initial Keycloak admin password once
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.password', '/dev/null', length=48, chars=['ascii_letters', 'digits']) }}\n"
+    dest: "{{ big_env_project_dir }}/keycloak-admin-password"
+    owner: root
+    # The unprivileged Keycloak process runs with GID 0.
+    group: root
+    mode: "0440"
+    force: false
+  no_log: true
+  diff: false
+
+- name: Generate the OIDC client secret once
+  ansible.builtin.copy:
+    content: |
+      GOSTREAM_CLIENT_SECRET={{ lookup('ansible.builtin.password', '/dev/null', length=48, chars=['ascii_letters', 'digits']) }}
+    dest: "{{ big_env_project_dir }}/keycloak.env"
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+  no_log: true
+  diff: false
