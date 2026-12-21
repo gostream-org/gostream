@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gostream-org/gostream/user-service/internal/auth"
 	"github.com/gostream-org/gostream/user-service/internal/config"
 	"github.com/gostream-org/gostream/user-service/internal/database"
 	"github.com/gostream-org/gostream/user-service/internal/server"
@@ -35,5 +36,11 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
+	if cfg.OIDC != nil {
+		if _, err := auth.New(ctx, *cfg.OIDC); err != nil {
+			return err
+		}
+		slog.Info("OIDC discovery completed", "issuer", cfg.OIDC.Issuer)
+	}
 	return server.Run(ctx, cfg.Port, server.NewRouter(pool))
 }

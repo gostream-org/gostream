@@ -37,3 +37,34 @@ Przed pierwszym wdrożeniem ustaw trwały sekret USER_DB_PASSWORD w środowisku
 agenta wdrożeniowego. Compose używa go do inicjalizacji user-db i przekazuje
 go do pgx przez PGPASSWORD. Zachowaj tę samą wartość przy kolejnych wdrożeniach.
 Zmiana zmiennej nie aktualizuje hasła w istniejącym wolumenie PostgreSQL.
+
+## Lokalny Keycloak
+
+W głównym pliku .env ustaw trzy niezależne sekrety wskazane w .env.example.
+Dla każdego uruchom osobno `openssl rand -hex 32`. Następnie z katalogu repozytorium wykonaj
+
+```sh
+docker compose up -d --build --wait backend
+docker compose logs backend
+```
+
+Konsola administratora jest dostępna na http://localhost:8180/admin/ (admin,
+KEYCLOAK_ADMIN_PASSWORD). Tryb start-dev służy wyłącznie do pracy lokalnej.
+Keycloak importuje infra/keycloak/gostream-realm.json przy pierwszym uruchomieniu.
+Istniejący realm jest pomijany. Zmiany klienta, w tym zmianę sekretu, wprowadź
+również w konsoli. Baza Keycloaka ma osobny wolumen keycloak_data.
+
+Issuer to http://localhost:8180/realms/gostream. OIDC_DIAL_ADDR kieruje ruch
+z kontenera do keycloak:8080 bez zmiany identyfikatora wystawcy. Przy uruchomieniu
+Go na hoście pomiń OIDC_DIAL_ADDR. Bez zmiennych OIDC serwis działa bez discovery
+(np. preview). Przy częściowej konfiguracji zwraca błąd startowy.
+
+Klient gostream-backend używa Authorization Code z PKCE S256.
+Adres http://localhost:3000/api/auth/callback jest zarezerwowany dla kolejnego
+etapu. Obecnie backend sprawdza discovery podczas startu. Test integracyjny
+wykonuje wymianę kodu bez uruchamiania callbacku i sesji aplikacji.
+
+Aby uruchomić test na jednorazowym realmie lokalnym, utwórz zwykłego użytkownika
+check@example.com z uzupełnionym imieniem, nazwiskiem i stałym hasłem testowym.
+Ustaw zmienne środowiskowe TEST_KEYCLOAK_PASSWORD i GOSTREAM_CLIENT_SECRET.
+Z katalogu modułu uruchom `go test -count=1 -v ./internal/auth`.

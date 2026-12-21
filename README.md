@@ -1,6 +1,14 @@
 # GoStream project
 
 See [Keycloak on pis07](infra/ansible/KEYCLOAK.md) for the SSH tunnel and targeted Ansible deployment.
+
+## Local development
+
+Set KEYCLOAK_ADMIN_PASSWORD, KEYCLOAK_DB_PASSWORD and GOSTREAM_CLIENT_SECRET
+in the ignored root .env file before running Docker Compose. Generate a separate
+value for each with `openssl rand -hex 32`. See [user-service](backend/user-service/README.md)
+for local Keycloak and OIDC checks.
+
 ## One SSH tunnel for all applications
 
 Nginx in the CI stack listens on server `127.0.0.1:80`. It routes browser
