@@ -4,10 +4,15 @@ See [Keycloak on pis07](infra/ansible/KEYCLOAK.md) for the SSH tunnel and target
 
 ## Local development
 
-Set KEYCLOAK_ADMIN_PASSWORD, KEYCLOAK_DB_PASSWORD and GOSTREAM_CLIENT_SECRET
-in the ignored root .env file before running Docker Compose. Generate a separate
-value for each with `openssl rand -hex 32`. See [user-service](backend/user-service/README.md)
-for local Keycloak and OIDC checks.
+Set the five local secrets listed in `.env.example` in the ignored root
+`.env`. Generate each separately with `openssl rand -hex 32`.
+Run `docker compose up -d --build --wait` and open http://localhost:3000.
+
+If your Keycloak realm already exists, run `sh infra/keycloak/add-user-audience.sh`
+after starting the stack. This adds the audience required by User Service.
+See [API Gateway](backend/api-gateway/README.md) for the login flow, existing
+realm setup, preview requirements and [User Service](backend/user-service/README.md)
+for JWT verification.
 
 ## One SSH tunnel for all applications
 
