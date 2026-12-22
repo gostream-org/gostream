@@ -48,8 +48,8 @@ func (p *profiles) Scan(dst ...any) error {
 	if p.name == "" {
 		return pgx.ErrNoRows
 	}
-	*dst[0].(*int64) = 42
-	*dst[3].(*string) = p.name
+	*dst[0].(*string) = "be329b0c-39d5-47cb-bcd2-44d26ef02235"
+	*dst[1].(*string) = p.name
 	return nil
 }
 func (p *profiles) Exec(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
@@ -108,7 +108,7 @@ func TestProfileRPC(t *testing.T) {
 	}
 	for range 2 {
 		profile, err := client.GetMe(ctx, &userv1.GetMeRequest{})
-		if err != nil || profile.Id != 42 || profile.DisplayName != "GoStream user" || db.creates != 1 {
+		if err != nil || profile.PublicId != "be329b0c-39d5-47cb-bcd2-44d26ef02235" || profile.DisplayName != "GoStream user" || db.creates != 1 {
 			t.Fatal(profile, err)
 		}
 	}
@@ -142,7 +142,7 @@ func TestProfilePostgres(t *testing.T) {
 		t.Fatal(first, err)
 	}
 	second, err := client.GetMe(ctx, &userv1.GetMeRequest{})
-	if err != nil || second.Id != first.Id {
+	if err != nil || first.PublicId == "" || second.PublicId != first.PublicId {
 		t.Fatal(second, err)
 	}
 }

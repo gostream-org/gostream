@@ -65,7 +65,8 @@ func TestBrowserProfile(t *testing.T) {
 	if callback.StatusCode != 303 {
 		t.Fatal(callback.StatusCode)
 	}
-	profile := func(want int) int64 {
+	uuidV4 := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	profile := func(want int) string {
 		t.Helper()
 		res, err := browser.Get(origin + "/api/v1/users/me")
 		if err != nil {
@@ -76,13 +77,13 @@ func TestBrowserProfile(t *testing.T) {
 			t.Fatalf("profile status %d, want %d", res.StatusCode, want)
 		}
 		if want != 200 {
-			return 0
+			return ""
 		}
 		var p struct {
-			ID   int64  `json:"id"`
+			ID   string `json:"id"`
 			Name string `json:"displayName"`
 		}
-		if json.NewDecoder(res.Body).Decode(&p) != nil || p.ID <= 0 || p.Name == "" {
+		if json.NewDecoder(res.Body).Decode(&p) != nil || !uuidV4.MatchString(p.ID) || p.Name == "" {
 			t.Fatal("invalid profile")
 		}
 		return p.ID

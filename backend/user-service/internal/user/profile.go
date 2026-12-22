@@ -43,7 +43,7 @@ func (s *Server) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.Get
 		requestlog.Failure(ctx, operation, err)
 		return nil, profileError(ctx, err)
 	}
-	return &userv1.GetMeResponse{Id: profile.ID, DisplayName: profile.DisplayName}, nil
+	return &userv1.GetMeResponse{PublicId: profile.PublicID, DisplayName: profile.DisplayName}, nil
 }
 
 func profileError(ctx context.Context, err error) error {

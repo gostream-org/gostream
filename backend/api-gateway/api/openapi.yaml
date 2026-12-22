@@ -150,11 +150,14 @@ paths:
                 required: [id, displayName]
                 properties:
                   id:
-                    type: integer
-                    format: int64
+                    type: string
+                    format: uuid
+                    description: Stable public profile UUID.
                   displayName:
                     type: string
-              example: {id: 42, displayName: Anna Kowalska}
+              example: {id: "be329b0c-39d5-47cb-bcd2-44d26ef02235", displayName: Anna Kowalska}
+        '502':
+          description: User Service returned a profile without a public UUID.
         '401':
           description: The session is missing, expired, or revoked.
           content:

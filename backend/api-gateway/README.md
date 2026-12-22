@@ -14,7 +14,9 @@ The only protected upstream route is GET /api/v1/users/me. The gateway locks
 the session row while reading and refreshing credentials. It forwards the
 access token as Bearer metadata on the [GetMe RPC](../contracts/proto/user/v1/user.proto).
 The RPC inherits HTTP cancellation and has a five-second deadline. The response
-uses a numeric `id` and a string `displayName`. Unavailable returns HTTP 503
+returns a stable public UUID string in `id` and a string `displayName`.
+Deploy the gateway and User Service together. An older upstream without a
+public UUID causes a 502 response. Unavailable returns HTTP 503
 and a deadline error returns 504. Browser credentials stay in the gateway.
 User Service verifies the JWT and returns the profile. GET /api/health checks
 the session database. GET /api/hello is the deployment probe.

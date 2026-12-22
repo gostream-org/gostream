@@ -12,6 +12,9 @@ The unary RPC `user.v1.UserService/GetMe` requires a signed Keycloak access toke
 checks RS256 using the configured JWKS URL, expiry, issuer, audience
 user-service, authorized party gostream-backend, type Bearer and subject.
 It looks up the profile by (iss, sub) and creates it on first access.
+PostgreSQL generates a unique UUID v4 for each profile, including existing
+rows during migration. GetMe returns it as `public_id`. The numeric primary
+key stays in the database for internal joins and foreign keys.
 The service does not receive the OIDC client secret or session encryption key.
 
 ## Run and test

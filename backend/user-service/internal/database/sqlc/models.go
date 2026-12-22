@@ -14,6 +14,7 @@ type Profile struct {
 	Subject     string
 	DisplayName string
 	CreatedAt   pgtype.Timestamptz
+	PublicID    pgtype.UUID
 }
 
 type Session struct {
