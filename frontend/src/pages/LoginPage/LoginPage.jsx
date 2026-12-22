@@ -1,38 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useSession } from '../../api/useSession'
 import { useSearchParams } from 'react-router-dom'
 import AuthLayout from '../../app/layouts/AuthLayout'
-import { currentUser, signOut } from '../../api/authApi'
-
 export default function LoginPage({ register = false }) {
-  const [profile, setProfile] = useState()
-  const [failed, setFailed] = useState(false)
+  const { profile, failed, logout } = useSession()
   const [params] = useSearchParams()
-
-  useEffect(() => {
-    let active = true
-    currentUser().then(
-      (user) => {
-        if (active) setProfile(user)
-      },
-      () => {
-        if (active) setFailed(true)
-      },
-    )
-    return () => {
-      active = false
-    }
-  }, [])
-
-  async function logout() {
-    try {
-      await signOut()
-      setProfile(null)
-      setFailed(false)
-    } catch {
-      setFailed(true)
-    }
-  }
-
   if (profile)
     return (
       <AuthLayout
