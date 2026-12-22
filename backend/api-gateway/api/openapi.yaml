@@ -37,6 +37,40 @@ paths:
       responses:
         '302':
           $ref: '#/components/responses/StartLogin'
+  /auth/email:
+    post:
+      tags: [Authentication]
+      operationId: changeEmail
+      summary: Open the Keycloak email change form
+      description: Submit a same-origin browser form without credentials in the body.
+      security:
+        - session: []
+      responses:
+        '303':
+          description: Continue in Keycloak with UPDATE_EMAIL.
+        '401':
+          description: Sign in again.
+        '403':
+          description: Missing or invalid Origin.
+        '503':
+          description: Session service unavailable.
+  /auth/password:
+    post:
+      tags: [Authentication]
+      operationId: changePassword
+      summary: Open the Keycloak password change form
+      description: Submit a same-origin browser form without credentials in the body.
+      security:
+        - session: []
+      responses:
+        '303':
+          description: Continue in Keycloak with UPDATE_PASSWORD.
+        '401':
+          description: Sign in again.
+        '403':
+          description: Missing or invalid Origin.
+        '503':
+          description: Session service unavailable.
   /auth/callback:
     get:
       tags: [Authentication]
@@ -75,7 +109,7 @@ paths:
             Location:
               schema:
                 type: string
-                enum: ['/', '/login?error=login']
+                enum: ['/', '/login?error=login', '/profile', '/profile?error=account']
             Set-Cookie:
               description: Clears the login cookie. On success, a separate header sets the session cookie.
               schema:
@@ -134,6 +168,47 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
   /v1/users/me:
+    patch:
+      tags: [Users]
+      operationId: updateDisplayName
+      summary: Change the signed-in user's GoStream display name
+      description: Requires a matching Origin. Does not change the Keycloak identity.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName]
+              properties:
+                displayName:
+                  type: string
+                  description: 1 to 60 characters after trimming, without control characters.
+      responses:
+        '200':
+          description: Saved display name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [displayName]
+                properties:
+                  displayName: {type: string}
+        '400':
+          description: Invalid name or JSON body.
+        '401':
+          description: Sign in again.
+        '403':
+          description: Missing or invalid Origin.
+        '404':
+          description: Profile not yet created.
+        '415':
+          description: Expected application/json.
+        '503':
+          description: Service unavailable.
     get:
       tags: [Users]
       operationId: getCurrentUser

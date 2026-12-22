@@ -44,6 +44,15 @@ the displayed profile and returns the user to the home page.
 POST /api/auth/logout ends the GoStream session. Password recovery requires
 additional Keycloak email configuration.
 
+## Account settings
+
+Open the app through Nginx at http://localhost:3000 for account changes.
+The gateway checks the browser Origin against the configured callback origin.
+Save a GoStream display name directly on the profile. Use **Change email** or
+**Change password** to continue in Keycloak. The new email becomes the login
+address. See [gateway setup](../backend/api-gateway/README.md#account-settings)
+for existing realms.
+
 ## Code quality
 
 - `npm run format` — format JavaScript, JSX, CSS, HTML and JSON with Prettier.

@@ -23,6 +23,11 @@ query the `uploads` table created by migration `005_uploads.sql`. It returns
 only that owner's video IDs and titles, ordered by creation time and then
 ID, both descending. This read path does not create uploads or store media.
 
+`UpdateDisplayName` changes the local profile name for the verified issuer and
+subject. It accepts 1–60 characters after trimming and rejects control characters.
+Later logins preserve the display name. Email and password changes go through
+Keycloak and never update this table.
+
 ## Run and test
 
 Start the stack following the [gateway instructions](../api-gateway/README.md).

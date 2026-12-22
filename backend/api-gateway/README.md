@@ -27,6 +27,22 @@ and a deadline error returns 504. Browser credentials stay in the gateway.
 User Service verifies the JWT and returns the profile. GET /api/health checks
 the session database. GET /api/hello is the deployment probe.
 
+## Account settings
+
+The profile sends `PATCH /api/v1/users/me` with `{"displayName":"Ania"}`.
+The gateway forwards the name and session identity to User Service.
+The browser posts an empty form to `/api/auth/email` or `/api/auth/password`
+to start a Keycloak action. All three requests require the configured Origin
+and an active session. The callback validates the session-bound state, exchanges
+the authorization code and redirects to `/profile` with fresh tokens.
+
+Fresh realm imports enable UPDATE_EMAIL and UPDATE_PASSWORD. For an existing
+realm, open **Authentication → Required actions** in the Keycloak Admin Console
+and enable **Update Email** and **Update Password**. Leave **Default action**
+off. Restarting Compose does not update an existing realm. Email is the login
+identifier. The development realm does not verify email ownership. Configure
+SMTP and email verification before requiring proof of address ownership.
+
 ## Run locally
 
 From the repository root, fill in the five local secrets from .env.example.
