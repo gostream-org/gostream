@@ -30,7 +30,7 @@ type upstream struct {
 	t *testing.T
 }
 
-func (s upstream) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.GetMeResponse, error) {
+func (s upstream) GetMe(ctx context.Context, req *userv1.GetMeRequest) (*userv1.GetMeResponse, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 	values := md.Get("authorization")
 	if len(values) == 0 {
@@ -50,7 +50,11 @@ func (s upstream) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.Ge
 	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 5100*time.Millisecond {
 		s.t.Error("missing deadline")
 	}
-	return &userv1.GetMeResponse{PublicId: "be329b0c-39d5-47cb-bcd2-44d26ef02235", DisplayName: "Anna"}, nil
+	result := &userv1.GetMeResponse{PublicId: "be329b0c-39d5-47cb-bcd2-44d26ef02235", DisplayName: "Anna", Email: "anna@example.org"}
+	if req.IncludeUploads {
+		result.Uploads = []*userv1.Upload{{Id: 7, Title: "Weekend"}}
+	}
+	return result, nil
 }
 
 func TestUsers(t *testing.T) {
@@ -94,7 +98,13 @@ func TestUsers(t *testing.T) {
 			t.Fatal(record)
 		}
 	}
-	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"id":"be329b0c-39d5-47cb-bcd2-44d26ef02235","displayName":"Anna"}` || w.Header().Get("Set-Cookie") != "" {
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"id":"be329b0c-39d5-47cb-bcd2-44d26ef02235","displayName":"Anna","email":"anna@example.org"}` || w.Header().Get("Set-Cookie") != "" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	req.URL.RawQuery = "include=uploads"
+	w = httptest.NewRecorder()
+	requestlog.HTTP(Users(client)).ServeHTTP(w, req)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"uploads":[{"id":7,"title":"Weekend"}]`) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }

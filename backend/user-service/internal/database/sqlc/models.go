@@ -22,3 +22,10 @@ type Session struct {
 	ProfileID int64
 	ExpiresAt pgtype.Timestamptz
 }
+
+type Upload struct {
+	ID        int64
+	ProfileID int64
+	Title     string
+	CreatedAt pgtype.Timestamptz
+}

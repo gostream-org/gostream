@@ -1,0 +1,96 @@
+.main-layout .account-profile {
+  .profile-header {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: clamp(24px, 4vw, 56px) clamp(20px, 3vw, 40px);
+    background: linear-gradient(115deg, var(--active), var(--panel) 75%);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+  .profile-header span {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 96px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    font-size: 40px;
+    font-weight: 700;
+  }
+  .profile-header h1 {
+    margin: 0 0 6px;
+    font-size: clamp(25px, 3vw, 34px);
+    line-height: 1.2;
+  }
+  p {
+    color: var(--muted);
+  }
+  .profile-header button {
+    margin-left: auto;
+    flex: none;
+    border: 1px solid var(--line);
+    background: var(--soft);
+  }
+  .profile-header button:hover {
+    background: var(--hover);
+  }
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-weight: 700;
+    margin: 34px 0 20px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 14px;
+  }
+  h2 span {
+    font-size: 13px;
+    border-radius: 10px;
+    padding: 2px 9px;
+    background: var(--active);
+    color: var(--blue);
+  }
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 26px 18px;
+  }
+  .video-cover {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16/9;
+    background: var(--soft);
+    border-radius: 14px;
+    margin-bottom: 12px;
+  }
+  svg {
+    width: 40px;
+    height: 40px;
+    color: var(--blue);
+    stroke-width: 1.5;
+  }
+  h3 {
+    font-weight: 600;
+  }
+  .empty {
+    text-align: center;
+    min-height: 240px;
+  }
+  @media (max-width: 700px) {
+    .profile-header {
+      flex-direction: column;
+      text-align: center;
+      gap: 14px;
+    }
+    .profile-header span {
+      width: 76px;
+      font-size: 32px;
+    }
+    .profile-header button {
+      margin: 0;
+    }
+  }
+}

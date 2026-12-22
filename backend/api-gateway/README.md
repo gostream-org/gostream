@@ -14,9 +14,15 @@ The only protected upstream route is GET /api/v1/users/me. The gateway locks
 the session row while reading and refreshing credentials. It forwards the
 access token as Bearer metadata on the [GetMe RPC](../contracts/proto/user/v1/user.proto).
 The RPC inherits HTTP cancellation and has a five-second deadline. The response
-returns a stable public UUID string in `id` and a string `displayName`.
-Deploy the gateway and User Service together. An older upstream without a
-public UUID causes a 502 response. Unavailable returns HTTP 503
+includes a stable public UUID in `id`, `displayName` and `email`. The email is an empty string when
+the access token has no email claim.
+
+Use `GET /api/v1/users/me?include=uploads` to include an `uploads` array
+of video IDs and titles, newest first. An account with no uploads receives
+an empty array. The default response omits the array.
+
+Deploy both services together. A missing public UUID causes HTTP 502.
+An unavailable service returns HTTP 503
 and a deadline error returns 504. Browser credentials stay in the gateway.
 User Service verifies the JWT and returns the profile. GET /api/health checks
 the session database. GET /api/hello is the deployment probe.

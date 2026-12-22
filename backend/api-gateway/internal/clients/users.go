@@ -30,7 +30,7 @@ func Connect(addr, caFile string) (*grpc.ClientConn, error) {
 	return grpc.NewClient(addr, grpc.WithTransportCredentials(creds), grpc.WithNoProxy())
 }
 
-func GetMe(ctx context.Context, users userv1.UserServiceClient) (*userv1.GetMeResponse, error) {
+func GetMe(ctx context.Context, users userv1.UserServiceClient, includeUploads bool) (*userv1.GetMeResponse, error) {
 	token := auth.AccessToken(ctx)
 	if token == "" {
 		return nil, status.Error(codes.Unauthenticated, "missing session")
@@ -38,7 +38,7 @@ func GetMe(ctx context.Context, users userv1.UserServiceClient) (*userv1.GetMeRe
 	id := requestlog.OutgoingID(ctx)
 	ctx = metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+token, requestlog.MetadataKey, id))
 	start := time.Now()
-	result, err := users.GetMe(ctx, &userv1.GetMeRequest{})
+	result, err := users.GetMe(ctx, &userv1.GetMeRequest{IncludeUploads: includeUploads})
 	if err != nil && ctx.Err() != context.Canceled {
 		code := status.Code(err)
 		slog.Log(ctx, requestlog.GRPCLevel(code), "grpc call failed",

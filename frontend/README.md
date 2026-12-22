@@ -7,6 +7,26 @@ npm install
 npm run dev
 ```
 
+## Pages and shared UI
+
+The home page at `/` shows Shorts and Explore. Guests can open the account
+menu to sign in or register. Signed-in users can open `/profile` to see
+their name, email and uploaded video titles, or sign out. A guest who
+visits `/profile` directly returns to the home page.
+
+`src/app/App.jsx` nests both routes under `MainLayout`. The layout keeps
+the session, theme, sidebar and search state while the route changes.
+It passes the session and search state to child routes through React Router's
+outlet context. Login and registration use `AuthLayout`.
+
+Reuse `Brand`, `Icon`, `Header`, `Sidebar` and `AccountMenu` from
+`src/shared/components/`. Global colors and typography live in
+`src/app/styles.css`. Keep shared layout rules in `MainLayout.css` and
+page-specific styles beside their page components.
+
+The home feed and search show empty states. Upload, playback and thumbnail
+generation are not implemented. Profile cards use a shared video icon.
+
 ## Authentication API
 
 Use Docker Compose from the repository root for the full login flow at
@@ -17,6 +37,10 @@ The registered callback and authenticated session page use port 3000.
 React redirects the browser to GET /api/auth/login or GET /api/auth/register.
 Keycloak collects credentials. Go handles GET /api/auth/callback and sets
 an HttpOnly cookie. GET /api/v1/users/me returns the current profile or 401.
+Opening the profile requests `GET /api/v1/users/me?include=uploads`.
+An empty list and a failed request have separate messages. A 401 clears
+the displayed profile and returns the user to the home page.
+
 POST /api/auth/logout ends the GoStream session. Password recovery requires
 additional Keycloak email configuration.
 

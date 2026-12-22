@@ -50,6 +50,7 @@ func (p *profiles) Scan(dst ...any) error {
 	}
 	*dst[0].(*string) = "be329b0c-39d5-47cb-bcd2-44d26ef02235"
 	*dst[1].(*string) = p.name
+	*dst[2].(*int64) = 42
 	return nil
 }
 func (p *profiles) Exec(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
@@ -90,7 +91,7 @@ func profileClient(t *testing.T, db sqlc.DBTX, name string) (userv1.UserServiceC
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := jwt.Signed(signer).Claims(map[string]any{"iss": issuer, "typ": "Bearer", "azp": "gateway", "aud": "user-service", "sub": "rpc-test", "name": name, "exp": time.Now().Add(time.Minute).Unix()}).Serialize()
+	token, err := jwt.Signed(signer).Claims(map[string]any{"iss": issuer, "typ": "Bearer", "azp": "gateway", "aud": "user-service", "sub": "rpc-test", "name": name, "email": "anna@example.org", "exp": time.Now().Add(time.Minute).Unix()}).Serialize()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,8 +142,14 @@ func TestProfilePostgres(t *testing.T) {
 	if err != nil || first.DisplayName != "Anna" {
 		t.Fatal(first, err)
 	}
-	second, err := client.GetMe(ctx, &userv1.GetMeRequest{})
-	if err != nil || first.PublicId == "" || second.PublicId != first.PublicId {
+	_, err = tx.Exec(ctx, `WITH other AS (
+		INSERT INTO profiles (issuer, subject, display_name) VALUES ('other', 'other', 'Other') RETURNING id
+	) INSERT INTO uploads (profile_id, title) SELECT id, 'Private' FROM other UNION ALL SELECT id, 'Weekend' FROM profiles WHERE public_id = $1`, first.PublicId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := client.GetMe(ctx, &userv1.GetMeRequest{IncludeUploads: true})
+	if err != nil || first.PublicId == "" || second.PublicId != first.PublicId || second.Email != "anna@example.org" || len(second.Uploads) != 1 || second.Uploads[0].Title != "Weekend" {
 		t.Fatal(second, err)
 	}
 }

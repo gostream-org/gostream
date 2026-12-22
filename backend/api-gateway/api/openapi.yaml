@@ -137,6 +137,14 @@ paths:
     get:
       tags: [Users]
       operationId: getCurrentUser
+      parameters:
+        - name: include
+          in: query
+          description: Request the signed-in user's uploaded video metadata.
+          required: false
+          schema:
+            type: string
+            enum: [uploads]
       summary: Get the signed-in user's profile
       security:
         - session: []
@@ -147,7 +155,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [id, displayName]
+                required: [id, displayName, email]
                 properties:
                   id:
                     type: string
@@ -155,7 +163,31 @@ paths:
                     description: Stable public profile UUID.
                   displayName:
                     type: string
-              example: {id: "be329b0c-39d5-47cb-bcd2-44d26ef02235", displayName: Anna Kowalska}
+                  email:
+                    type: string
+                    description: Email from the access token, or an empty string if absent.
+                  uploads:
+                    type: array
+                    description: Returned only for include=uploads, newest first.
+                    items:
+                      type: object
+                      required: [id, title]
+                      properties:
+                        id:
+                          type: integer
+                          format: int64
+                        title:
+                          type: string
+              examples:
+                profile:
+                  value: {id: "be329b0c-39d5-47cb-bcd2-44d26ef02235", displayName: Anna Kowalska, email: anna@example.org}
+                withUploads:
+                  value:
+                    id: "be329b0c-39d5-47cb-bcd2-44d26ef02235"
+                    displayName: Anna Kowalska
+                    email: anna@example.org
+                    uploads:
+                      - {id: 7, title: Weekend}
         '502':
           description: User Service returned a profile without a public UUID.
         '401':
