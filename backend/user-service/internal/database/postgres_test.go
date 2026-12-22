@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"os"
+	"regexp"
 	"testing"
 	"time"
 
@@ -37,8 +38,21 @@ func TestMigrationsAndProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, err := sqlc.New(tx).GetProfileByIdentity(ctx, sqlc.GetProfileByIdentityParams{Issuer: "test", Subject: "42"})
+	q := sqlc.New(tx)
+	key := sqlc.GetProfileByIdentityParams{Issuer: "test", Subject: "42"}
+	profile, err := q.GetProfileByIdentity(ctx, key)
 	if err != nil || profile.DisplayName != "Alice" {
 		t.Fatalf("profile lookup: %v, %v", profile, err)
+	}
+	uuidV4 := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	if !uuidV4.MatchString(profile.PublicID) {
+		t.Fatal("expected a public UUID v4")
+	}
+	if err := q.CreateProfile(ctx, sqlc.CreateProfileParams{Issuer: "test", Subject: "43", DisplayName: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	other, err := q.GetProfileByIdentity(ctx, sqlc.GetProfileByIdentityParams{Issuer: "test", Subject: "43"})
+	if err != nil || other.PublicID == profile.PublicID || !uuidV4.MatchString(other.PublicID) {
+		t.Fatalf("expected a distinct public UUID: %v, %v", other, err)
 	}
 }

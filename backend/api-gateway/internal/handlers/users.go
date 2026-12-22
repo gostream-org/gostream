@@ -11,7 +11,7 @@ import (
 )
 
 type profile struct {
-	ID          int64  `json:"id"`
+	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
 }
 
@@ -27,6 +27,10 @@ func Users(users userv1.UserServiceClient) http.HandlerFunc {
 			httpapi.GRPCError(w, err)
 			return
 		}
-		httpapi.JSON(w, http.StatusOK, profile{ID: result.Id, DisplayName: result.DisplayName})
+		if result.PublicId == "" {
+			httpapi.Error(w, http.StatusBadGateway)
+			return
+		}
+		httpapi.JSON(w, http.StatusOK, profile{ID: result.PublicId, DisplayName: result.DisplayName})
 	}
 }

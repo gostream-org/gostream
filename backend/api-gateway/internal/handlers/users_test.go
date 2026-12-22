@@ -50,7 +50,7 @@ func (s upstream) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.Ge
 	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 5100*time.Millisecond {
 		s.t.Error("missing deadline")
 	}
-	return &userv1.GetMeResponse{Id: 42, DisplayName: "Anna"}, nil
+	return &userv1.GetMeResponse{PublicId: "be329b0c-39d5-47cb-bcd2-44d26ef02235", DisplayName: "Anna"}, nil
 }
 
 func TestUsers(t *testing.T) {
@@ -94,7 +94,22 @@ func TestUsers(t *testing.T) {
 			t.Fatal(record)
 		}
 	}
-	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"id":42,"displayName":"Anna"}` || w.Header().Get("Set-Cookie") != "" {
+	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"id":"be329b0c-39d5-47cb-bcd2-44d26ef02235","displayName":"Anna"}` || w.Header().Get("Set-Cookie") != "" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+type legacyClient struct{}
+
+func (legacyClient) GetMe(context.Context, *userv1.GetMeRequest, ...grpc.CallOption) (*userv1.GetMeResponse, error) {
+	return &userv1.GetMeResponse{DisplayName: "Anna"}, nil
+}
+
+func TestMissingPublicID(t *testing.T) {
+	w := httptest.NewRecorder()
+	ctx := auth.WithAccessToken(t.Context(), "fresh")
+	Users(legacyClient{})(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil))
+	if w.Code != http.StatusBadGateway {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }

@@ -12,6 +12,8 @@ service UserService {
 message GetMeRequest {}
 
 message GetMeResponse {
-  int64 id = 1;
+  reserved 1;
+  reserved "id";
   string display_name = 2;
+  string public_id = 5;
 }
