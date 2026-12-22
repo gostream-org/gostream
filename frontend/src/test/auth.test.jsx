@@ -137,3 +137,34 @@ it('keeps the shared theme and navigation when searching from the profile', asyn
   expect(search).toHaveValue('')
   expect(screen.getByText('Explore')).toBeInTheDocument()
 })
+
+it('saves the GoStream display name and delegates email and password changes to Keycloak', async () => {
+  open('/profile', 200)
+  vi.spyOn(api, 'patch').mockResolvedValue({ data: { displayName: 'Ania' } })
+  const field = await screen.findByLabelText('Display name')
+  const save = screen.getByRole('button', { name: 'Save' })
+  expect(save).toBeDisabled()
+  await userEvent.clear(field)
+  expect(save).toBeDisabled()
+  await userEvent.type(field, ' Ania ')
+  await userEvent.click(save)
+  expect(api.patch).toHaveBeenCalledWith('/v1/users/me', { displayName: 'Ania' })
+  expect(await screen.findByRole('heading', { name: 'Ania' })).toBeInTheDocument()
+  expect(screen.getByText('alex@example.org')).toBeInTheDocument()
+  for (const setting of ['email', 'password']) {
+    const form = screen.getByRole('button', { name: 'Change ' + setting }).closest('form')
+    expect(form).toHaveAttribute('method', 'post')
+    expect(form).toHaveAttribute('action', '/api/auth/' + setting)
+    expect(form.querySelector('input')).toBeNull()
+  }
+})
+
+it('preserves the current name when the server rejects an edit', async () => {
+  open('/profile', 200)
+  vi.spyOn(api, 'patch').mockRejectedValue(new Error())
+  const field = await screen.findByLabelText('Display name')
+  await userEvent.type(field, 'a')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save')
+  expect(screen.getByRole('heading', { name: 'Alex' })).toBeInTheDocument()
+})

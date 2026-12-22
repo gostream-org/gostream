@@ -1,3 +1,4 @@
+import AccountSettings from './AccountSettings'
 import { Navigate, useOutletContext } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { currentUser } from '../../api/authApi'
@@ -54,6 +55,7 @@ function Profile({ profile, logout, setProfile, failed }) {
         <button onClick={logout}>Sign out</button>
       </div>
       {failed && <p role="alert">Sign out failed. Please try again.</p>}
+      <AccountSettings profile={profile} setProfile={setProfile} />
       <h2>My videos {uploads && <span>{uploads.length}</span>}</h2>
       {uploads === undefined && <p role="status">Loading videos…</p>}
       {uploads === null && <p role="alert">Couldn’t load your videos.</p>}

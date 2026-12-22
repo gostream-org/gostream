@@ -12,3 +12,8 @@ export async function currentUser({ includeUploads = false, signal } = {}) {
 export function signOut() {
   return api.post('/auth/logout')
 }
+
+export async function updateDisplayName(displayName) {
+  const { data } = await api.patch('/v1/users/me', { displayName })
+  return data.displayName
+}
