@@ -9,6 +9,22 @@ import (
 	"context"
 )
 
+const createProfile = `-- name: CreateProfile :exec
+INSERT INTO profiles (issuer, subject, display_name) VALUES ($1, $2, $3)
+ON CONFLICT (issuer, subject) DO NOTHING
+`
+
+type CreateProfileParams struct {
+	Issuer      string
+	Subject     string
+	DisplayName string
+}
+
+func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) error {
+	_, err := q.db.Exec(ctx, createProfile, arg.Issuer, arg.Subject, arg.DisplayName)
+	return err
+}
+
 const getProfileByIdentity = `-- name: GetProfileByIdentity :one
 SELECT id, issuer, subject, display_name, created_at
 FROM profiles

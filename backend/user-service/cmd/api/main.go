@@ -37,14 +37,9 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	var sessions *auth.Sessions
-	if cfg.OIDC != nil {
-		client, err := auth.New(ctx, *cfg.OIDC)
-		if err != nil {
-			return err
-		}
-		sessions = auth.NewSessions(client, sqlc.New(pool))
-		slog.Info("OIDC discovery completed", "issuer", cfg.OIDC.Issuer)
+	verifier, err := auth.New(cfg.Issuer, cfg.JWKS, cfg.ClientID)
+	if err != nil {
+		return err
 	}
-	return server.Run(ctx, cfg.Port, server.NewRouter(pool, sessions))
+	return server.Run(ctx, cfg.Port, server.NewRouter(pool, verifier, sqlc.New(pool)))
 }

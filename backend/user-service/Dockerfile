@@ -1,9 +1,9 @@
 FROM golang:1.27.5-alpine AS build
 
 WORKDIR /app
-COPY user-service/go.mod user-service/go.sum ./
+COPY ./go.mod ./go.sum ./
 RUN go mod download
-COPY user-service/ ./
+COPY ./ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -o server ./cmd/api
 
 FROM alpine:3.22.8
@@ -15,4 +15,3 @@ COPY --from=build /app/server ./server
 USER 65532:65532
 EXPOSE 8080
 CMD ["./server"]
-
