@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gostream-org/gostream/api-gateway/internal/httpapi"
+	"github.com/gostream-org/gostream/contracts/requestlog"
 )
 
 type Pinger interface{ Ping(context.Context) error }
@@ -15,6 +16,7 @@ func Handler(db Pinger) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		if err := db.Ping(ctx); err != nil {
+			requestlog.Failure(ctx, "database.ping", err)
 			httpapi.JSON(w, 503, map[string]string{"status": "unavailable"})
 			return
 		}

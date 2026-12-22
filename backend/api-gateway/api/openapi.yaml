@@ -6,6 +6,9 @@ info:
     Open the login or registration URL directly in your browser.
     Keycloak handles credentials. When you return to GoStream, the application
     starts a 30-minute session. Every GET endpoint also supports HEAD.
+    Responses include X-Request-ID for log correlation. Supply a single optional
+    X-Request-ID matching ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ or the gateway
+    will generate one. Use opaque IDs without personal data or credentials.
 servers:
   - url: http://localhost:3000/api
     description: Local Nginx

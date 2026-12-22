@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	userv1 "github.com/gostream-org/gostream/contracts/gen/user/v1"
+	"github.com/gostream-org/gostream/contracts/requestlog"
 	"github.com/gostream-org/gostream/user-service/internal/auth"
 	"github.com/gostream-org/gostream/user-service/internal/database/sqlc"
 	"github.com/jackc/pgx/v5"
@@ -24,18 +25,22 @@ func NewServer(db *sqlc.Queries) *Server { return &Server{db: db} }
 func (s *Server) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.GetMeResponse, error) {
 	id := auth.Current(ctx)
 	key := sqlc.GetProfileByIdentityParams{Issuer: id.Issuer, Subject: id.Subject}
+	operation := "profile.lookup"
 	profile, err := s.db.GetProfileByIdentity(ctx, key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		name := strings.TrimSpace(id.Name)
 		if name == "" {
 			name = "GoStream user"
 		}
+		operation = "profile.create"
 		err = s.db.CreateProfile(ctx, sqlc.CreateProfileParams{Issuer: id.Issuer, Subject: id.Subject, DisplayName: name})
 		if err == nil {
+			operation = "profile.reload"
 			profile, err = s.db.GetProfileByIdentity(ctx, key)
 		}
 	}
 	if err != nil {
+		requestlog.Failure(ctx, operation, err)
 		return nil, profileError(ctx, err)
 	}
 	return &userv1.GetMeResponse{Id: profile.ID, DisplayName: profile.DisplayName}, nil

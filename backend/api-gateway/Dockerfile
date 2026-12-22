@@ -5,6 +5,7 @@ COPY contracts/go.mod contracts/go.sum /app/contracts/
 COPY api-gateway/go.mod api-gateway/go.sum ./
 RUN go mod download
 COPY contracts/gen /app/contracts/gen
+COPY contracts/requestlog /app/contracts/requestlog
 COPY api-gateway/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -mod=readonly -o /app/server ./cmd/api
 

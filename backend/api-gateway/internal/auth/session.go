@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/gostream-org/gostream/contracts/requestlog"
 	"golang.org/x/oauth2"
 
 	"github.com/gostream-org/gostream/api-gateway/internal/httpapi"
@@ -104,6 +105,7 @@ func (s *Sessions) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	_, credentials, err := s.client.Exchange(r.Context(), q.Get("code"), binding("nonce", verifier), verifier)
 	if err != nil {
+		requestlog.Failure(r.Context(), "oidc.exchange", err)
 		http.Redirect(w, r, "/login?error=login", 303)
 		return
 	}
@@ -114,6 +116,7 @@ func (s *Sessions) callback(w http.ResponseWriter, r *http.Request) {
 	token := oauth2.GenerateVerifier()
 	err = s.db.start(r.Context(), s.read(r, sessionCookie), token, credentials)
 	if err != nil {
+		requestlog.Failure(r.Context(), "session.start", err)
 		httpapi.Error(w, 503)
 		return
 	}
@@ -134,6 +137,7 @@ func (s *Sessions) RequireUser(next http.Handler) http.Handler {
 			return
 		}
 		if err != nil {
+			requestlog.Failure(r.Context(), "session.access", err)
 			httpapi.Error(w, 503)
 			return
 		}
@@ -148,6 +152,7 @@ func (s *Sessions) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	if token := s.read(r, sessionCookie); token != "" {
 		if err := s.db.end(r.Context(), token); err != nil {
+			requestlog.Failure(r.Context(), "session.end", err)
 			httpapi.Error(w, 503)
 			return
 		}

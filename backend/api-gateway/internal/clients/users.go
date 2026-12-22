@@ -3,10 +3,12 @@ package clients
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/gostream-org/gostream/api-gateway/internal/auth"
 	userv1 "github.com/gostream-org/gostream/contracts/gen/user/v1"
+	"github.com/gostream-org/gostream/contracts/requestlog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -33,14 +35,24 @@ func GetMe(ctx context.Context, users userv1.UserServiceClient) (*userv1.GetMeRe
 	if token == "" {
 		return nil, status.Error(codes.Unauthenticated, "missing session")
 	}
-	ctx = metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+token))
-	return users.GetMe(ctx, &userv1.GetMeRequest{})
+	id := requestlog.OutgoingID(ctx)
+	ctx = metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+token, requestlog.MetadataKey, id))
+	start := time.Now()
+	result, err := users.GetMe(ctx, &userv1.GetMeRequest{})
+	if err != nil && ctx.Err() != context.Canceled {
+		code := status.Code(err)
+		slog.Log(ctx, requestlog.GRPCLevel(code), "grpc call failed",
+			"request_id", id, "protocol", "grpc", "method", userv1.UserService_GetMe_FullMethodName,
+			"status", code.String(), "upstream", "user-service", "duration_ms", time.Since(start).Seconds()*1000)
+	}
+	return result, err
 }
 
 // Probe verifies the transport and authentication interceptor without a user session.
 func Probe(ctx context.Context, users userv1.UserServiceClient) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
+	ctx = metadata.NewOutgoingContext(ctx, metadata.Pairs(requestlog.MetadataKey, requestlog.OutgoingID(ctx)))
 	_, err := users.GetMe(ctx, &userv1.GetMeRequest{})
 	if status.Code(err) != codes.Unauthenticated {
 		return fmt.Errorf("unexpected GetMe probe status %s", status.Code(err))

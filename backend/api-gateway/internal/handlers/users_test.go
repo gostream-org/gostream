@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -9,9 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/gostream-org/gostream/api-gateway/internal/auth"
 	"github.com/gostream-org/gostream/api-gateway/internal/clients"
 	userv1 "github.com/gostream-org/gostream/contracts/gen/user/v1"
+	"github.com/gostream-org/gostream/contracts/requestlog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -34,8 +39,11 @@ func (s upstream) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.Ge
 	if len(values) != 1 || values[0] != "Bearer fresh" {
 		s.t.Error("wrong credentials")
 	}
+	if ids := md.Get(requestlog.MetadataKey); len(ids) != 1 || ids[0] != "trace-123" || middleware.GetReqID(ctx) != "trace-123" {
+		s.t.Error("request ID not propagated")
+	}
 	for key, entries := range md {
-		if key == "cookie" || strings.HasPrefix(key, "x-") || strings.Contains(strings.Join(entries, ","), "secret") {
+		if key == "cookie" || (strings.HasPrefix(key, "x-") && key != requestlog.MetadataKey) || strings.Contains(strings.Join(entries, ","), "secret") {
 			s.t.Errorf("unexpected metadata %q", key)
 		}
 	}
@@ -47,7 +55,7 @@ func (s upstream) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.Ge
 
 func TestUsers(t *testing.T) {
 	listener := bufconn.Listen(1024 * 1024)
-	server := grpc.NewServer()
+	server := grpc.NewServer(grpc.UnaryInterceptor(requestlog.UnaryServer))
 	userv1.RegisterUserServiceServer(server, upstream{t: t})
 	go server.Serve(listener)
 	defer server.Stop()
@@ -60,14 +68,32 @@ func TestUsers(t *testing.T) {
 	if err := clients.Probe(t.Context(), client); err != nil {
 		t.Fatal(err)
 	}
-	ctx := metadata.NewOutgoingContext(t.Context(), metadata.Pairs("refresh", "secret", "authorization", "Bearer secret"))
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+	ctx := metadata.NewOutgoingContext(t.Context(), metadata.Pairs("refresh", "secret", "authorization", "Bearer secret", "x-request-id", "secret"))
 	req := httptest.NewRequestWithContext(auth.WithAccessToken(ctx, "fresh"), "GET", "/api/v1/users/me?extra=1", nil)
 	req.Header.Set("Authorization", "Bearer secret")
 	req.Header.Set("Cookie", "gostream_session=secret")
 	req.Header.Set("X-User-Id", "99")
+	req.Header.Set("X-Request-ID", "trace-123")
 	req.Header.Set("X-Forwarded-For", "untrusted")
 	w := httptest.NewRecorder()
-	Users(client)(w, req)
+	requestlog.HTTP(Users(client)).ServeHTTP(w, req)
+	if w.Header().Get("X-Request-ID") != "trace-123" || strings.Contains(logs.String(), "secret") || strings.Contains(logs.String(), "fresh") {
+		t.Fatal("missing response ID or logged credentials")
+	}
+	decoder := json.NewDecoder(&logs)
+	for _, protocol := range []string{"grpc", "http"} {
+		var record map[string]any
+		if err := decoder.Decode(&record); err != nil {
+			t.Fatal(err)
+		}
+		if record["request_id"] != "trace-123" || record["protocol"] != protocol || record["duration_ms"] == nil || record["level"] != "INFO" {
+			t.Fatal(record)
+		}
+	}
 	if w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"id":42,"displayName":"Anna"}` || w.Header().Get("Set-Cookie") != "" {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -99,5 +125,29 @@ func TestErrors(t *testing.T) {
 	Users(failingClient{codes.DeadlineExceeded})(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil))
 	if w.Body.Len() != 0 {
 		t.Fatal("response after cancellation")
+	}
+}
+
+func TestUpstreamFailureLogs(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)).With("service", "api-gateway"))
+	defer slog.SetDefault(prev)
+	r := httptest.NewRequestWithContext(auth.WithAccessToken(t.Context(), "secret"), "GET", "/api/v1/users/me", nil)
+	w := httptest.NewRecorder()
+	requestlog.HTTP(Users(failingClient{codes.Unavailable})).ServeHTTP(w, r)
+	id := w.Header().Get(requestlog.Header)
+	if id == "" || w.Code != 503 || strings.Contains(logs.String(), "private details") || strings.Contains(logs.String(), "secret") {
+		t.Fatal("unsafe or incomplete failure response")
+	}
+	decoder := json.NewDecoder(&logs)
+	for _, want := range []any{"Unavailable", float64(503)} {
+		var line map[string]any
+		if err := decoder.Decode(&line); err != nil {
+			t.Fatal(err)
+		}
+		if line["request_id"] != id || line["service"] != "api-gateway" || line["status"] != want || line["level"] != "ERROR" || line["duration_ms"] == nil {
+			t.Fatal(line)
+		}
 	}
 }

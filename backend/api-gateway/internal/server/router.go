@@ -3,10 +3,10 @@ package server
 import (
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/gostream-org/gostream/contracts/requestlog"
 
 	"github.com/gostream-org/gostream/api-gateway/internal/auth"
 	"github.com/gostream-org/gostream/api-gateway/internal/health"
@@ -15,7 +15,7 @@ import (
 
 func NewRouter(db health.Pinger, sessions *auth.Sessions) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, logRequests, recoverErrors, middleware.GetHead)
+	r.Use(requestlog.HTTP, recoverErrors, middleware.GetHead)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpapi.Error(w, http.StatusNotFound) })
 	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { httpapi.Error(w, http.StatusMethodNotAllowed) })
 	r.Get("/api/health", health.Handler(db))
@@ -29,16 +29,6 @@ func NewRouter(db health.Pinger, sessions *auth.Sessions) http.Handler {
 		r.Get("/api/v1/users/me", unavailable)
 	}
 	return r
-}
-
-func logRequests(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		writer := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-		next.ServeHTTP(writer, r)
-		slog.Info("http request", "request_id", middleware.GetReqID(r.Context()), "method", r.Method,
-			"route", chi.RouteContext(r.Context()).RoutePattern(), "status", writer.Status(), "duration", time.Since(start))
-	})
 }
 
 func recoverErrors(next http.Handler) http.Handler {

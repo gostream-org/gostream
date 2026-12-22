@@ -153,3 +153,25 @@ return Unauthenticated. To verify the authenticated path, sign in, request
 token expiry within the session lifetime. Log out and confirm HTTP 401.
 For rollback redeploy the previous revision of the Compose file and deploy
 script together with both images at that revision. No database rollback is needed.
+
+## Correlating requests in Loki
+
+Copy the `X-Request-ID` response header from the browser's Network tab.
+The gateway validates a single optional client ID or generates a random ID.
+It forwards the same value as gRPC metadata `x-request-id`. User Service
+sets it in the request context before JWT verification. IDs are for diagnostics
+only. Never put credentials or personal data in them.
+
+In Grafana Explore, select Loki and replace the example ID in this LogQL query.
+
+```logql
+{service=~"api-gateway|user-service"} | json | request_id="abc-123"
+```
+
+Alloy collects preview container logs. Keep request IDs in JSON to avoid a
+Loki stream per request. For local Compose use `docker compose logs api-gateway user-service`.
+Request logs include `service`, `request_id`, `protocol`, `method`, `status` and
+`duration_ms`. HTTP adds the route template and uses numeric status codes.
+gRPC uses the full method name and a symbolic status. Client disconnects
+before a response are logged as 499. Successful health checks are DEBUG.
+Look for `operation`, `error_type` and PostgreSQL `sqlstate` on failures.

@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "api-gateway"))
 	if err := run(); err != nil {
 		slog.Error("API gateway stopped", "error", err)
 		os.Exit(1)

@@ -3,6 +3,7 @@ module github.com/gostream-org/gostream/contracts
 go 1.27.5
 
 require (
+	github.com/go-chi/chi/v5 v5.5.0
 	google.golang.org/grpc v1.85.0
 	google.golang.org/protobuf v1.36.12
 )
