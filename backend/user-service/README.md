@@ -17,6 +17,12 @@ rows during migration. GetMe returns it as `public_id`. The numeric primary
 key stays in the database for internal joins and foreign keys.
 The service does not receive the OIDC client secret or session encryption key.
 
+The response takes the email from the verified access token. When
+`include_uploads` is true, the service uses the resolved profile ID to
+query the `uploads` table created by migration `005_uploads.sql`. It returns
+only that owner's video IDs and titles, ordered by creation time and then
+ID, both descending. This read path does not create uploads or store media.
+
 ## Run and test
 
 Start the stack following the [gateway instructions](../api-gateway/README.md).
