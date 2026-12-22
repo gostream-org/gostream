@@ -1,5 +1,5 @@
 -- name: GetProfileByIdentity :one
-SELECT public_id::text AS public_id, display_name
+SELECT public_id::text AS public_id, display_name, id
 FROM profiles
 WHERE issuer = $1 AND subject = $2;
 

@@ -22,7 +22,7 @@ type Server struct {
 
 func NewServer(db *sqlc.Queries) *Server { return &Server{db: db} }
 
-func (s *Server) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.GetMeResponse, error) {
+func (s *Server) GetMe(ctx context.Context, req *userv1.GetMeRequest) (*userv1.GetMeResponse, error) {
 	id := auth.Current(ctx)
 	key := sqlc.GetProfileByIdentityParams{Issuer: id.Issuer, Subject: id.Subject}
 	operation := "profile.lookup"
@@ -43,7 +43,18 @@ func (s *Server) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.Get
 		requestlog.Failure(ctx, operation, err)
 		return nil, profileError(ctx, err)
 	}
-	return &userv1.GetMeResponse{PublicId: profile.PublicID, DisplayName: profile.DisplayName}, nil
+	result := &userv1.GetMeResponse{PublicId: profile.PublicID, DisplayName: profile.DisplayName, Email: id.Email}
+	if req.IncludeUploads {
+		rows, err := s.db.ListUploads(ctx, profile.ID)
+		if err != nil {
+			requestlog.Failure(ctx, "uploads.list", err)
+			return nil, profileError(ctx, err)
+		}
+		for _, row := range rows {
+			result.Uploads = append(result.Uploads, &userv1.Upload{Id: row.ID, Title: row.Title})
+		}
+	}
+	return result, nil
 }
 
 func profileError(ctx context.Context, err error) error {

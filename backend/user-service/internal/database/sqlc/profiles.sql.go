@@ -26,7 +26,7 @@ func (q *Queries) CreateProfile(ctx context.Context, arg CreateProfileParams) er
 }
 
 const getProfileByIdentity = `-- name: GetProfileByIdentity :one
-SELECT public_id::text AS public_id, display_name
+SELECT public_id::text AS public_id, display_name, id
 FROM profiles
 WHERE issuer = $1 AND subject = $2
 `
@@ -39,11 +39,12 @@ type GetProfileByIdentityParams struct {
 type GetProfileByIdentityRow struct {
 	PublicID    string
 	DisplayName string
+	ID          int64
 }
 
 func (q *Queries) GetProfileByIdentity(ctx context.Context, arg GetProfileByIdentityParams) (GetProfileByIdentityRow, error) {
 	row := q.db.QueryRow(ctx, getProfileByIdentity, arg.Issuer, arg.Subject)
 	var i GetProfileByIdentityRow
-	err := row.Scan(&i.PublicID, &i.DisplayName)
+	err := row.Scan(&i.PublicID, &i.DisplayName, &i.ID)
 	return i, err
 }

@@ -15,6 +15,7 @@ type Identity struct {
 	Subject string `json:"sub"`
 	Issuer  string `json:"iss"`
 	Name    string `json:"name"`
+	Email   string `json:"email"`
 	Type    string `json:"typ"`
 	Client  string `json:"azp"`
 }
