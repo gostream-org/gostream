@@ -109,7 +109,7 @@ func TestUsers(t *testing.T) {
 	}
 }
 
-type legacyClient struct{}
+type legacyClient struct{ userv1.UserServiceClient }
 
 func (legacyClient) GetMe(context.Context, *userv1.GetMeRequest, ...grpc.CallOption) (*userv1.GetMeResponse, error) {
 	return &userv1.GetMeResponse{DisplayName: "Anna"}, nil
@@ -124,7 +124,10 @@ func TestMissingPublicID(t *testing.T) {
 	}
 }
 
-type failingClient struct{ code codes.Code }
+type failingClient struct {
+	userv1.UserServiceClient
+	code codes.Code
+}
 
 func (c failingClient) GetMe(ctx context.Context, _ *userv1.GetMeRequest, _ ...grpc.CallOption) (*userv1.GetMeResponse, error) {
 	if c.code == codes.DeadlineExceeded {
@@ -138,7 +141,7 @@ func TestErrors(t *testing.T) {
 	for code, want := range map[codes.Code]int{codes.InvalidArgument: 400, codes.Unauthenticated: 401, codes.PermissionDenied: 403, codes.NotFound: 404, codes.AlreadyExists: 409, codes.ResourceExhausted: 429, codes.Internal: 500, codes.Unavailable: 503, codes.DeadlineExceeded: 504, codes.Unknown: 500} {
 		ctx, cancel := context.WithTimeout(auth.WithAccessToken(t.Context(), "fresh"), 25*time.Millisecond)
 		w := httptest.NewRecorder()
-		Users(failingClient{code})(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil))
+		Users(failingClient{code: code})(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil))
 		cancel()
 		if w.Code != want || !strings.Contains(w.Body.String(), http.StatusText(want)) || strings.Contains(w.Body.String(), "private") {
 			t.Errorf("%v: %d %s", code, w.Code, w.Body.String())
@@ -147,7 +150,7 @@ func TestErrors(t *testing.T) {
 	ctx, cancel := context.WithCancel(auth.WithAccessToken(t.Context(), "fresh"))
 	cancel()
 	w := httptest.NewRecorder()
-	Users(failingClient{codes.DeadlineExceeded})(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil))
+	Users(failingClient{code: codes.DeadlineExceeded})(w, httptest.NewRequestWithContext(ctx, "GET", "/", nil))
 	if w.Body.Len() != 0 {
 		t.Fatal("response after cancellation")
 	}
@@ -160,7 +163,7 @@ func TestUpstreamFailureLogs(t *testing.T) {
 	defer slog.SetDefault(prev)
 	r := httptest.NewRequestWithContext(auth.WithAccessToken(t.Context(), "secret"), "GET", "/api/v1/users/me", nil)
 	w := httptest.NewRecorder()
-	requestlog.HTTP(Users(failingClient{codes.Unavailable})).ServeHTTP(w, r)
+	requestlog.HTTP(Users(failingClient{code: codes.Unavailable})).ServeHTTP(w, r)
 	id := w.Header().Get(requestlog.Header)
 	if id == "" || w.Code != 503 || strings.Contains(logs.String(), "private details") || strings.Contains(logs.String(), "secret") {
 		t.Fatal("unsafe or incomplete failure response")

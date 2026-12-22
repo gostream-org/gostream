@@ -148,8 +148,21 @@ func TestProfilePostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, invalid := range []string{" ", "bad\nname", strings.Repeat("a", 61)} {
+		if _, err := client.UpdateDisplayName(ctx, &userv1.UpdateDisplayNameRequest{DisplayName: invalid}); status.Code(err) != codes.InvalidArgument {
+			t.Fatal("invalid name accepted", err)
+		}
+	}
+	updated, err := client.UpdateDisplayName(ctx, &userv1.UpdateDisplayNameRequest{DisplayName: "  Ania  "})
+	if err != nil || updated.DisplayName != "Ania" {
+		t.Fatal(updated, err)
+	}
+	var other string
+	if err := tx.QueryRow(ctx, "SELECT display_name FROM profiles WHERE issuer='other'").Scan(&other); err != nil || other != "Other" {
+		t.Fatal(other, err)
+	}
 	second, err := client.GetMe(ctx, &userv1.GetMeRequest{IncludeUploads: true})
-	if err != nil || first.PublicId == "" || second.PublicId != first.PublicId || second.Email != "anna@example.org" || len(second.Uploads) != 1 || second.Uploads[0].Title != "Weekend" {
+	if err != nil || first.PublicId == "" || second.PublicId != first.PublicId || second.DisplayName != "Ania" || second.Email != "anna@example.org" || len(second.Uploads) != 1 || second.Uploads[0].Title != "Weekend" {
 		t.Fatal(second, err)
 	}
 }

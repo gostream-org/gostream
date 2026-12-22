@@ -41,7 +41,11 @@ func (s *Sessions) Routes(r chi.Router) {
 		r.Get("/api/auth/login", s.login)
 		r.Get("/api/auth/register", s.login)
 		r.Get("/api/auth/callback", s.callback)
-		r.Post("/api/auth/logout", s.logout)
+		r.With(s.sameOrigin).Post("/api/auth/logout", s.logout)
+		write := r.With(s.sameOrigin, s.RequireUser)
+		write.Post("/api/auth/email", s.accountAction("UPDATE_EMAIL"))
+		write.Post("/api/auth/password", s.accountAction("UPDATE_PASSWORD"))
+		write.Method(http.MethodPatch, "/api/v1/users/me", s.users)
 		r.With(s.RequireUser).Method(http.MethodGet, "/api/v1/users/me", s.users)
 	})
 }
@@ -91,22 +95,50 @@ func (s *Sessions) login(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
+func (s *Sessions) sameOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Origin") != s.origin {
+			httpapi.Error(w, http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Sessions) accountAction(action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		verifier := oauth2.GenerateVerifier()
+		s.cookie(w, loginCookie, verifier, 300)
+		state := binding("account:"+s.read(r, sessionCookie), verifier)
+		target := s.client.AuthorizationURL(state, binding("nonce", verifier), verifier)
+		http.Redirect(w, r, target+"&kc_action="+action, http.StatusSeeOther)
+	}
+}
+
 func (s *Sessions) callback(w http.ResponseWriter, r *http.Request) {
 	verifier := s.read(r, loginCookie)
 	q := r.URL.Query()
-	if verifier == "" || subtle.ConstantTimeCompare([]byte(binding("state", verifier)), []byte(q.Get("state"))) != 1 {
+	session := s.read(r, sessionCookie)
+	account := session != "" && subtle.ConstantTimeCompare([]byte(binding("account:"+session, verifier)), []byte(q.Get("state"))) == 1
+	if verifier == "" || !account && subtle.ConstantTimeCompare([]byte(binding("state", verifier)), []byte(q.Get("state"))) != 1 {
 		httpapi.Error(w, 400)
 		return
 	}
 	s.cookie(w, loginCookie, "", -1)
+	failure := "/login?error=login"
+	destination := "/"
+	if account {
+		failure = "/profile?error=account"
+		destination = "/profile"
+	}
 	if q.Get("code") == "" {
-		http.Redirect(w, r, "/login?error=login", 303)
+		http.Redirect(w, r, failure, 303)
 		return
 	}
 	_, credentials, err := s.client.Exchange(r.Context(), q.Get("code"), binding("nonce", verifier), verifier)
 	if err != nil {
 		requestlog.Failure(r.Context(), "oidc.exchange", err)
-		http.Redirect(w, r, "/login?error=login", 303)
+		http.Redirect(w, r, failure, 303)
 		return
 	}
 	if !credentials.Valid() || credentials.Expiry.IsZero() || !strings.EqualFold(credentials.TokenType, "Bearer") {
@@ -121,7 +153,7 @@ func (s *Sessions) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cookie(w, sessionCookie, token, 1800)
-	http.Redirect(w, r, "/", 303)
+	http.Redirect(w, r, destination, 303)
 }
 
 func (s *Sessions) RequireUser(next http.Handler) http.Handler {
@@ -146,10 +178,6 @@ func (s *Sessions) RequireUser(next http.Handler) http.Handler {
 }
 
 func (s *Sessions) logout(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Origin") != s.origin {
-		httpapi.Error(w, 403)
-		return
-	}
 	if token := s.read(r, sessionCookie); token != "" {
 		if err := s.db.end(r.Context(), token); err != nil {
 			requestlog.Failure(r.Context(), "session.end", err)

@@ -27,6 +27,7 @@ func NewRouter(db health.Pinger, sessions *auth.Sessions) http.Handler {
 	} else {
 		r.HandleFunc("/api/auth/*", unavailable)
 		r.Get("/api/v1/users/me", unavailable)
+		r.Patch("/api/v1/users/me", unavailable)
 	}
 	return r
 }

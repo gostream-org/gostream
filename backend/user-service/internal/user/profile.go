@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	userv1 "github.com/gostream-org/gostream/contracts/gen/user/v1"
 	"github.com/gostream-org/gostream/contracts/requestlog"
@@ -55,6 +57,22 @@ func (s *Server) GetMe(ctx context.Context, req *userv1.GetMeRequest) (*userv1.G
 		}
 	}
 	return result, nil
+}
+
+func (s *Server) UpdateDisplayName(ctx context.Context, req *userv1.UpdateDisplayNameRequest) (*userv1.UpdateDisplayNameResponse, error) {
+	name := strings.TrimSpace(req.DisplayName)
+	if name == "" || utf8.RuneCountInString(name) > 60 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return nil, status.Error(codes.InvalidArgument, "invalid display name")
+	}
+	id := auth.Current(ctx)
+	saved, err := s.db.UpdateDisplayName(ctx, sqlc.UpdateDisplayNameParams{DisplayName: name, Issuer: id.Issuer, Subject: id.Subject})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, "profile not found")
+	}
+	if err != nil {
+		return nil, profileError(ctx, err)
+	}
+	return &userv1.UpdateDisplayNameResponse{DisplayName: saved}, nil
 }
 
 func profileError(ctx context.Context, err error) error {

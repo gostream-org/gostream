@@ -185,6 +185,94 @@ func (x *GetMeResponse) GetPublicId() string {
 	return ""
 }
 
+type UpdateDisplayNameRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DisplayName   string                 `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateDisplayNameRequest) Reset() {
+	*x = UpdateDisplayNameRequest{}
+	mi := &file_user_v1_user_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateDisplayNameRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateDisplayNameRequest) ProtoMessage() {}
+
+func (x *UpdateDisplayNameRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_v1_user_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateDisplayNameRequest.ProtoReflect.Descriptor instead.
+func (*UpdateDisplayNameRequest) Descriptor() ([]byte, []int) {
+	return file_user_v1_user_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *UpdateDisplayNameRequest) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+type UpdateDisplayNameResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DisplayName   string                 `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateDisplayNameResponse) Reset() {
+	*x = UpdateDisplayNameResponse{}
+	mi := &file_user_v1_user_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateDisplayNameResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateDisplayNameResponse) ProtoMessage() {}
+
+func (x *UpdateDisplayNameResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_v1_user_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateDisplayNameResponse.ProtoReflect.Descriptor instead.
+func (*UpdateDisplayNameResponse) Descriptor() ([]byte, []int) {
+	return file_user_v1_user_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *UpdateDisplayNameResponse) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
 var File_user_v1_user_proto protoreflect.FileDescriptor
 
 const file_user_v1_user_proto_rawDesc = "" +
@@ -199,9 +287,14 @@ const file_user_v1_user_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x14\n" +
 	"\x05email\x18\x03 \x01(\tR\x05email\x12)\n" +
 	"\auploads\x18\x04 \x03(\v2\x0f.user.v1.UploadR\auploads\x12\x1b\n" +
-	"\tpublic_id\x18\x05 \x01(\tR\bpublicIdJ\x04\b\x01\x10\x02R\x02id2E\n" +
+	"\tpublic_id\x18\x05 \x01(\tR\bpublicIdJ\x04\b\x01\x10\x02R\x02id\"=\n" +
+	"\x18UpdateDisplayNameRequest\x12!\n" +
+	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\">\n" +
+	"\x19UpdateDisplayNameResponse\x12!\n" +
+	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName2\xa1\x01\n" +
 	"\vUserService\x126\n" +
-	"\x05GetMe\x12\x15.user.v1.GetMeRequest\x1a\x16.user.v1.GetMeResponseB?Z=github.com/gostream-org/gostream/contracts/gen/user/v1;userv1b\x06proto3"
+	"\x05GetMe\x12\x15.user.v1.GetMeRequest\x1a\x16.user.v1.GetMeResponse\x12Z\n" +
+	"\x11UpdateDisplayName\x12!.user.v1.UpdateDisplayNameRequest\x1a\".user.v1.UpdateDisplayNameResponseB?Z=github.com/gostream-org/gostream/contracts/gen/user/v1;userv1b\x06proto3"
 
 var (
 	file_user_v1_user_proto_rawDescOnce sync.Once
@@ -215,18 +308,22 @@ func file_user_v1_user_proto_rawDescGZIP() []byte {
 	return file_user_v1_user_proto_rawDescData
 }
 
-var file_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_user_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_user_v1_user_proto_goTypes = []any{
-	(*GetMeRequest)(nil),  // 0: user.v1.GetMeRequest
-	(*Upload)(nil),        // 1: user.v1.Upload
-	(*GetMeResponse)(nil), // 2: user.v1.GetMeResponse
+	(*GetMeRequest)(nil),              // 0: user.v1.GetMeRequest
+	(*Upload)(nil),                    // 1: user.v1.Upload
+	(*GetMeResponse)(nil),             // 2: user.v1.GetMeResponse
+	(*UpdateDisplayNameRequest)(nil),  // 3: user.v1.UpdateDisplayNameRequest
+	(*UpdateDisplayNameResponse)(nil), // 4: user.v1.UpdateDisplayNameResponse
 }
 var file_user_v1_user_proto_depIdxs = []int32{
 	1, // 0: user.v1.GetMeResponse.uploads:type_name -> user.v1.Upload
 	0, // 1: user.v1.UserService.GetMe:input_type -> user.v1.GetMeRequest
-	2, // 2: user.v1.UserService.GetMe:output_type -> user.v1.GetMeResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
+	3, // 2: user.v1.UserService.UpdateDisplayName:input_type -> user.v1.UpdateDisplayNameRequest
+	2, // 3: user.v1.UserService.GetMe:output_type -> user.v1.GetMeResponse
+	4, // 4: user.v1.UserService.UpdateDisplayName:output_type -> user.v1.UpdateDisplayNameResponse
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -243,7 +340,7 @@ func file_user_v1_user_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_v1_user_proto_rawDesc), len(file_user_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

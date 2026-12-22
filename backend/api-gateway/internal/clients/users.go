@@ -30,13 +30,29 @@ func Connect(addr, caFile string) (*grpc.ClientConn, error) {
 	return grpc.NewClient(addr, grpc.WithTransportCredentials(creds), grpc.WithNoProxy())
 }
 
-func GetMe(ctx context.Context, users userv1.UserServiceClient, includeUploads bool) (*userv1.GetMeResponse, error) {
+func userContext(ctx context.Context) (context.Context, error) {
 	token := auth.AccessToken(ctx)
 	if token == "" {
 		return nil, status.Error(codes.Unauthenticated, "missing session")
 	}
 	id := requestlog.OutgoingID(ctx)
-	ctx = metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+token, requestlog.MetadataKey, id))
+	return metadata.NewOutgoingContext(ctx, metadata.Pairs("authorization", "Bearer "+token, requestlog.MetadataKey, id)), nil
+}
+
+func UpdateDisplayName(ctx context.Context, users userv1.UserServiceClient, name string) (*userv1.UpdateDisplayNameResponse, error) {
+	ctx, err := userContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return users.UpdateDisplayName(ctx, &userv1.UpdateDisplayNameRequest{DisplayName: name})
+}
+
+func GetMe(ctx context.Context, users userv1.UserServiceClient, includeUploads bool) (*userv1.GetMeResponse, error) {
+	id := requestlog.OutgoingID(ctx)
+	ctx, err := userContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	start := time.Now()
 	result, err := users.GetMe(ctx, &userv1.GetMeRequest{IncludeUploads: includeUploads})
 	if err != nil && ctx.Err() != context.Canceled {

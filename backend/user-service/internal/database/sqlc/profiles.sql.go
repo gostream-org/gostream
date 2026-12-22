@@ -48,3 +48,22 @@ func (q *Queries) GetProfileByIdentity(ctx context.Context, arg GetProfileByIden
 	err := row.Scan(&i.PublicID, &i.DisplayName, &i.ID)
 	return i, err
 }
+
+const updateDisplayName = `-- name: UpdateDisplayName :one
+UPDATE profiles SET display_name = $1
+WHERE issuer = $2 AND subject = $3
+RETURNING display_name
+`
+
+type UpdateDisplayNameParams struct {
+	DisplayName string
+	Issuer      string
+	Subject     string
+}
+
+func (q *Queries) UpdateDisplayName(ctx context.Context, arg UpdateDisplayNameParams) (string, error) {
+	row := q.db.QueryRow(ctx, updateDisplayName, arg.DisplayName, arg.Issuer, arg.Subject)
+	var display_name string
+	err := row.Scan(&display_name)
+	return display_name, err
+}

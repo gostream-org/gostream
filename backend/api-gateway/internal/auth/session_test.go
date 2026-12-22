@@ -37,6 +37,10 @@ func TestSessionGuards(t *testing.T) {
 	}{
 		{"GET", "/api/auth/callback?state=bad", "", 400},
 		{"GET", "/api/v1/users/me", "", 401},
+		{"PATCH", "/api/v1/users/me", "https://app.example", 401},
+		{"PATCH", "/api/v1/users/me", "https://other.example", 403},
+		{"POST", "/api/auth/email", "https://app.example", 401},
+		{"POST", "/api/auth/password", "https://other.example", 403},
 		{"POST", "/api/auth/logout", "", 403},
 		{"POST", "/api/auth/logout", "https://other.example", 403},
 		{"POST", "/api/auth/logout", "https://app.example", 204},
@@ -95,5 +99,34 @@ func TestRefreshBeforeProfile(t *testing.T) {
 	router.ServeHTTP(w, req)
 	if w.Code != 204 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestAccountActionBinding(t *testing.T) {
+	client := &Client{oauth: oauth2.Config{RedirectURL: "http://localhost:3000/api/auth/callback", Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.example/auth"}}}
+	s := NewSessions(client, nil, http.NotFoundHandler())
+	for _, action := range []string{"UPDATE_PASSWORD", "UPDATE_EMAIL"} {
+		r := httptest.NewRequest("POST", "/", nil)
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: "session"})
+		w := httptest.NewRecorder()
+		s.accountAction(action)(w, r)
+		target, err := w.Result().Location()
+		if err != nil || w.Code != 303 || target.Query().Get("kc_action") != action {
+			t.Fatal("invalid action redirect", err)
+		}
+		cookie := w.Result().Cookies()[0]
+		for _, session := range []string{"other", "session"} {
+			callback := httptest.NewRequest("GET", "/api/auth/callback?state="+target.Query().Get("state")+"&error=access_denied", nil)
+			callback.AddCookie(cookie)
+			callback.AddCookie(&http.Cookie{Name: sessionCookie, Value: session})
+			w = httptest.NewRecorder()
+			s.callback(w, callback)
+			if session == "other" && w.Code != 400 {
+				t.Fatal("accepted different session")
+			}
+			if session == "session" && w.Header().Get("Location") != "/profile?error=account" {
+				t.Fatal("missing profile redirect")
+			}
+		}
 	}
 }

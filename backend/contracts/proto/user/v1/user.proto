@@ -7,6 +7,7 @@ option go_package = "github.com/gostream-org/gostream/contracts/gen/user/v1;user
 service UserService {
   // Resolve the profile from the verified bearer token in RPC metadata.
   rpc GetMe(GetMeRequest) returns (GetMeResponse);
+  rpc UpdateDisplayName(UpdateDisplayNameRequest) returns (UpdateDisplayNameResponse);
 }
 
 message GetMeRequest {
@@ -25,4 +26,12 @@ message GetMeResponse {
   string email = 3;
   repeated Upload uploads = 4;
   string public_id = 5;
+}
+
+message UpdateDisplayNameRequest {
+  string display_name = 1;
+}
+
+message UpdateDisplayNameResponse {
+  string display_name = 1;
 }
