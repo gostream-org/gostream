@@ -10,7 +10,12 @@ function open(path, status) {
   window.history.replaceState({}, '', path)
   vi.spyOn(api, 'get').mockResolvedValue({
     status,
-    data: { id: 1, displayName: 'Alex', email: 'alex@example.org', uploads: [] },
+    data: {
+      id: 'be329b0c-39d5-47cb-bcd2-44d26ef02235',
+      displayName: 'Alex',
+      email: 'alex@example.org',
+      uploads: [],
+    },
   })
   render(<App />)
 }
@@ -87,7 +92,7 @@ it('loads uploads only when opening the profile', async () => {
   expect(api.get).toHaveBeenCalledTimes(1)
   api.get.mockResolvedValueOnce({
     status: 200,
-    data: { id: 1, uploads: [{ id: 2, title: 'Weekend' }] },
+    data: { id: 'be329b0c-39d5-47cb-bcd2-44d26ef02235', uploads: [{ id: 2, title: 'Weekend' }] },
   })
   await userEvent.click(account)
   expect(await screen.findByText('Weekend')).toBeInTheDocument()
