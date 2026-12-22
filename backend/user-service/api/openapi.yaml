@@ -4,9 +4,15 @@ info:
   version: 1.0.0
 servers:
   - url: http://user-service:8080/api
+tags:
+  - name: Users
+    description: User profiles.
+  - name: System
+    description: Health checks and connectivity probes.
 paths:
   /v1/users/me:
     get:
+      tags: [Users]
       operationId: getProfile
       summary: Find or create the profile for the verified issuer and subject
       security:
@@ -28,6 +34,7 @@ paths:
           description: Profile database unavailable
   /health:
     get:
+      tags: [System]
       operationId: health
       responses:
         '200':
@@ -36,6 +43,7 @@ paths:
           description: PostgreSQL is unavailable
   /hello:
     get:
+      tags: [System]
       operationId: hello
       responses:
         '200':

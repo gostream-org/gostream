@@ -8,6 +8,11 @@ Set the five local secrets listed in `.env.example` in the ignored root
 `.env`. Generate each separately with `openssl rand -hex 32`.
 Run `docker compose up -d --build --wait` and open http://localhost:3000.
 
+Open [Swagger UI](http://localhost:3000/swagger/) to explore the
+[API Gateway specification](backend/api-gateway/api/openapi.yaml).
+For protected requests, sign in at http://localhost:3000 in the same browser
+before using **Try it out**. Swagger UI runs only in local Compose.
+
 If your Keycloak realm already exists, run `sh infra/keycloak/add-user-audience.sh`
 after starting the stack. This adds the audience required by User Service.
 See [API Gateway](backend/api-gateway/README.md) for the login flow, existing

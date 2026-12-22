@@ -119,13 +119,25 @@ services:
       timeout: 2s
       retries: 10
 
+  swagger-ui:
+    image: swaggerapi/swagger-ui:v5.29.5
+    networks: [web]
+    environment:
+      URL: ./openapi.yaml
+    volumes:
+      - ./backend/api-gateway/api/openapi.yaml:/usr/share/nginx/html/openapi.yaml:ro
+
   frontend:
     networks: [web]
     build:
       context: ./frontend
+    volumes:
+      - ./infra/swagger.conf:/etc/nginx/local.d/swagger.conf:ro
     ports:
       - "127.0.0.1:3000:80"
     depends_on:
+      swagger-ui:
+        condition: service_started
       api-gateway:
         condition: service_healthy
 

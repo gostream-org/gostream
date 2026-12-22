@@ -3,41 +3,51 @@ info:
   title: GoStream API Gateway
   version: 1.0.0
   description: |
-    Logowanie i rejestrację rozpocznij przez nawigację przeglądarki.
-    Keycloak obsługuje dane logowania. Po powrocie do aplikacji GoStream
-    używa własnej sesji ważnej 30 minut. Dla każdej trasy GET dostępny jest również HEAD.
+    Open the login or registration URL directly in your browser.
+    Keycloak handles credentials. When you return to GoStream, the application
+    starts a 30-minute session. Every GET endpoint also supports HEAD.
 servers:
   - url: http://localhost:3000/api
-    description: Lokalny Nginx
+    description: Local Nginx
+tags:
+  - name: Authentication
+    description: Login, registration, and logout.
+  - name: Users
+    description: User profiles.
+  - name: System
+    description: Health checks and connectivity probes.
 paths:
   /auth/login:
     get:
+      tags: [Authentication]
       operationId: login
-      summary: Rozpocznij logowanie
-      description: Wymusza ponowne uwierzytelnienie w Keycloaku.
+      summary: Start login
+      description: Keycloak requires the user to authenticate again.
       responses:
         '302':
           $ref: '#/components/responses/StartLogin'
   /auth/register:
     get:
+      tags: [Authentication]
       operationId: register
-      summary: Przejdź do formularza rejestracji w Keycloaku
+      summary: Open the Keycloak registration form
       responses:
         '302':
           $ref: '#/components/responses/StartLogin'
   /auth/callback:
     get:
+      tags: [Authentication]
       operationId: completeLogin
-      summary: Obsłuż powrót z Keycloaka
+      summary: Handle the redirect from Keycloak
       description: |
-        Wywoływane przez przekierowanie przeglądarki. Po sprawdzeniu state,
-        PKCE i tokenu ID Gateway otwiera sesję. User Service tworzy profil przy pierwszym odczycie.
-        W HTTPS nazwy ciasteczek mają prefiks __Host-.
+        Keycloak redirects the browser to this endpoint. The gateway validates
+        `state`, PKCE, and the ID token before starting a session. User Service
+        creates the profile on first access. Over HTTPS, cookie names start with `__Host-`.
       parameters:
         - in: cookie
           name: gostream_login
           required: true
-          description: Jednorazowy sekret PKCE z przeglądarki rozpoczynającej logowanie.
+          description: One-time PKCE secret from the browser that initiated login.
           schema:
             type: string
         - in: query
@@ -47,36 +57,36 @@ paths:
             type: string
         - in: query
           name: code
-          description: Kod autoryzacji. Przy odmowie dostępu może go brakować.
+          description: Authorization code. The provider may omit it if access is denied.
           schema:
             type: string
         - in: query
           name: error
-          description: Błąd zwrócony przez dostawcę zamiast kodu.
+          description: Error returned by the provider instead of an authorization code.
           schema:
             type: string
       responses:
         '303':
-          description: Sukces lub nieudane logowanie przy poprawnym state.
+          description: The state parameter is valid. The redirect destination depends on whether login succeeded.
           headers:
             Location:
               schema:
                 type: string
                 enum: ['/', '/login?error=login']
             Set-Cookie:
-              description: Usunięcie ciasteczka logowania. Przy sukcesie osobny nagłówek ustawia sesję.
+              description: Clears the login cookie. On success, a separate header sets the session cookie.
               schema:
                 type: string
               example: 'gostream_session=opaque; Path=/; Max-Age=1800; HttpOnly; SameSite=Lax'
         '400':
-          description: Brak ciasteczka logowania lub niezgodny state.
+          description: The login cookie is missing or the state parameter does not match.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example: {error: Bad Request}
         '502':
-          description: Nieprawidłowa odpowiedź dostawcy lub brak połączenia z User Service.
+          description: The provider returned an invalid response or the gateway could not reach User Service.
           content:
             application/json:
               schema:
@@ -86,11 +96,12 @@ paths:
           $ref: '#/components/responses/Unavailable'
   /auth/logout:
     post:
+      tags: [Authentication]
       operationId: logout
-      summary: Zakończ lokalną sesję GoStream
+      summary: End the local GoStream session
       description: |
-        Operacja działa także bez aktywnej sesji. Czyści oba ciasteczka aplikacji.
-        Sesja SSO w Keycloaku pozostaje aktywna.
+        Clears both application cookies even if there is no active session.
+        The Keycloak SSO session remains active.
       security:
         - session: []
         - {}
@@ -98,20 +109,20 @@ paths:
         - name: Origin
           in: header
           required: true
-          description: Musi odpowiadać schematowi, hostowi i portowi adresu callbacku.
+          description: Must match the scheme, host, and port of the callback URL.
           schema:
             type: string
           example: http://localhost:3000
       responses:
         '204':
-          description: Wylogowano lub sesja już nie istniała.
+          description: The session ended or was already inactive.
           headers:
             Set-Cookie:
-              description: Dwa nagłówki wygaszają ciasteczka logowania i sesji.
+              description: Two Set-Cookie headers expire the login and session cookies.
               schema:
                 type: string
         '403':
-          description: Brak nagłówka Origin lub niezgodne źródło żądania.
+          description: The Origin header is missing or does not match the expected origin.
           content:
             application/json:
               schema:
@@ -121,13 +132,14 @@ paths:
           $ref: '#/components/responses/Unavailable'
   /v1/users/me:
     get:
+      tags: [Users]
       operationId: getCurrentUser
-      summary: Pobierz profil zalogowanego użytkownika
+      summary: Get the signed-in user's profile
       security:
         - session: []
       responses:
         '200':
-          description: Profil zwrócony przez User Service.
+          description: Profile returned by User Service.
           content:
             application/json:
               schema:
@@ -141,14 +153,14 @@ paths:
                     type: string
               example: {id: 42, displayName: Anna Kowalska}
         '401':
-          description: Brak sesji, sesja wygasła lub została unieważniona.
+          description: The session is missing, expired, or revoked.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
               example: {error: Unauthorized}
         '502':
-          description: Nieprawidłowa odpowiedź dostawcy lub brak połączenia z User Service.
+          description: The provider returned an invalid response or the gateway could not reach User Service.
           content:
             application/json:
               schema:
@@ -158,11 +170,12 @@ paths:
           $ref: '#/components/responses/Unavailable'
   /health:
     get:
+      tags: [System]
       operationId: health
-      summary: Sprawdź połączenie Gateway z bazą sesji
+      summary: Check the gateway's connection to the session database
       responses:
         '200':
-          description: Baza odpowiada.
+          description: The database is responding.
           content:
             application/json:
               schema:
@@ -171,7 +184,7 @@ paths:
                 properties:
                   status: {type: string, enum: [ok]}
         '503':
-          description: Baza nie odpowiedziała poprawnie w ciągu dwóch sekund.
+          description: The database did not return a valid response within two seconds.
           content:
             application/json:
               schema:
@@ -180,20 +193,22 @@ paths:
                 properties:
                   status: {type: string, enum: [unavailable]}
     head:
+      tags: [System]
       operationId: healthProbe
-      summary: Sprawdź gotowość kontenera bez pobierania treści
+      summary: Check container readiness without a response body
       responses:
         '200':
-          description: Baza odpowiada.
+          description: The database is responding.
         '503':
-          description: Baza niedostępna.
+          description: The database is unavailable.
   /hello:
     get:
+      tags: [System]
       operationId: hello
-      summary: Sprawdź połączenie z API przez proxy
+      summary: Check API connectivity through the proxy
       responses:
         '200':
-          description: Odpowiedź kontrolna używana przy wdrożeniu.
+          description: Probe response used during deployment.
           content:
             application/json:
               schema:
@@ -207,7 +222,7 @@ components:
       type: apiKey
       in: cookie
       name: gostream_session
-      description: W HTTPS ciasteczko nosi nazwę __Host-gostream_session i ma flagę Secure.
+      description: Over HTTPS, the cookie is named `__Host-gostream_session` and has the `Secure` flag.
   schemas:
     Error:
       type: object
@@ -217,19 +232,19 @@ components:
           type: string
   responses:
     StartLogin:
-      description: Przekierowanie do Keycloaka z parametrami OIDC i PKCE.
+      description: Redirects the browser to Keycloak with OIDC and PKCE parameters.
       headers:
         Location:
           schema:
             type: string
             format: uri
         Set-Cookie:
-          description: Ciasteczko ważne pięć minut. W HTTPS ma prefiks __Host- i flagę Secure.
+          description: The cookie expires after five minutes. Over HTTPS, it uses the `__Host-` prefix and the `Secure` flag.
           schema:
             type: string
           example: 'gostream_login=opaque; Path=/; Max-Age=300; HttpOnly; SameSite=Lax'
     Unavailable:
-      description: Nie udało się odświeżyć tokenu lub uzyskać dostępu do bazy danych.
+      description: The gateway could not refresh the token or access the database.
       content:
         application/json:
           schema:
