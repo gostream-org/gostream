@@ -1,12 +1,13 @@
 services:
   database:
+    networks: [profiles]
     image: postgres:18-alpine
     environment:
       POSTGRES_DB: youtube
       POSTGRES_USER: youtube
       POSTGRES_PASSWORD: youtube
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
@@ -15,32 +16,158 @@ services:
       timeout: 5s
       retries: 10
 
-  backend:
+  keycloak-db:
+    networks: [identity]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+    volumes:
+      - keycloak_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  keycloak:
+    networks: [identity, tools]
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
+      KC_HOSTNAME: http://localhost:8180
+      KC_HEALTH_ENABLED: "true"
+      GOSTREAM_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./infra/keycloak/gostream-realm.json:/opt/keycloak/data/import/gostream-realm.json:ro
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/localhost/9000; printf 'GET /health/ready HTTP/1.0\r\n\r\n' >&3; grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  session-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    networks: [sessions]
+    environment:
+      POSTGRES_DB: sessions
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: ${SESSION_DB_PASSWORD:?set SESSION_DB_PASSWORD}
+    volumes:
+      - session_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway -d sessions"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  user-service:
     build:
       context: ./backend
+      dockerfile: user-service/Dockerfile
+    networks:
+      api:
+        aliases: [user-rpc]
+      profiles: {}
+      tools: {}
+    expose: ["8080", "50051"]
     environment:
-      PORT: "8080"
-      DATABASE_URL: "postgres://youtube:youtube@database:5432/youtube?sslmode=disable"
-    expose:
-      - "8080"
+      GRPC_PORT: "50051"
+      HTTP_PORT: "8080"
+      GRPC_BIND_HOST: user-rpc
+      GRPC_TLS_ENABLED: "false"
+      DATABASE_URL: postgres://youtube:youtube@database:5432/youtube?sslmode=disable
+      OIDC_ISSUER: http://localhost:8180/realms/gostream
+      OIDC_JWKS_URL: http://keycloak:8080/realms/gostream/protocol/openid-connect/certs
+      OIDC_CLIENT_ID: gostream-backend
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      database:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/api/health"]
       interval: 5s
       timeout: 2s
       retries: 10
+
+  api-gateway:
+    build:
+      context: ./backend
+      dockerfile: api-gateway/Dockerfile
+    networks: [web, api, sessions, tools]
+    environment:
+      OIDC_ISSUER: http://localhost:8180/realms/gostream
+      OIDC_DIAL_ADDR: keycloak:8080
+      OIDC_CLIENT_ID: gostream-backend
+      OIDC_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
+      OIDC_REDIRECT_URL: http://localhost:3000/api/auth/callback
+      SESSION_KEY: ${SESSION_KEY:?set SESSION_KEY}
+      USER_SERVICE_GRPC_ADDR: user-rpc:50051
+      GRPC_TLS_ENABLED: "false"
+      DATABASE_URL: postgres://gateway@session-db:5432/sessions?sslmode=disable
+      PGPASSWORD: ${SESSION_DB_PASSWORD:?set SESSION_DB_PASSWORD}
     depends_on:
-      database:
+      keycloak:
         condition: service_healthy
+      session-db:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/api/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  swagger-ui:
+    image: swaggerapi/swagger-ui:v5.29.5
+    networks: [web]
+    environment:
+      URL: ./openapi.yaml
+    volumes:
+      - ./backend/api-gateway/api/openapi.yaml:/usr/share/nginx/html/openapi.yaml:ro
 
   frontend:
+    networks: [web]
     build:
       context: ./frontend
+    volumes:
+      - ./infra/swagger.conf:/etc/nginx/local.d/swagger.conf:ro
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     depends_on:
-      backend:
+      swagger-ui:
+        condition: service_started
+      api-gateway:
         condition: service_healthy
 
 volumes:
+  session_data:
   postgres_data:
 
+  keycloak_data:
+
+networks:
+  web:
+  api:
+    internal: true
+  profiles:
+    internal: true
+  sessions:
+    internal: true
+  identity:
+  tools:

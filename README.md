@@ -1,6 +1,24 @@
 # GoStream project
 
 See [Keycloak on pis07](infra/ansible/KEYCLOAK.md) for the SSH tunnel and targeted Ansible deployment.
+
+## Local development
+
+Set the five local secrets listed in `.env.example` in the ignored root
+`.env`. Generate each separately with `openssl rand -hex 32`.
+Run `docker compose up -d --build --wait` and open http://localhost:3000.
+
+Open [Swagger UI](http://localhost:3000/swagger/) to explore the
+[API Gateway specification](backend/api-gateway/api/openapi.yaml).
+For protected requests, sign in at http://localhost:3000 in the same browser
+before using **Try it out**. Swagger UI runs only in local Compose.
+
+If your Keycloak realm already exists, run `sh infra/keycloak/add-user-audience.sh`
+after starting the stack. This adds the audience required by User Service.
+See [API Gateway](backend/api-gateway/README.md) for the login flow, existing
+realm setup, preview requirements and [User Service](backend/user-service/README.md)
+for JWT verification.
+
 ## One SSH tunnel for all applications
 
 Nginx in the CI stack listens on server `127.0.0.1:80`. It routes browser
@@ -103,3 +121,57 @@ ansible-playbook -i infra/ansible/inventory.yml infra/ansible/ci.yml infra/ansib
 After deployment open every URL in the table, check Grafana Live and a Jenkins
 job with both agents, and verify Nexus image push/pull. Check that Prometheus
 still collects metrics and Grafana can query its existing datasource.
+
+## Internal profile API
+
+See the [gRPC decision and C4 diagrams](docs/adr/0001-internal-grpc.md) and
+[contract generation guide](backend/contracts/README.md). Local Compose
+uses the internal api network without publishing the RPC port to the host.
+
+Before deploying the new pair of backend images, provision the Docker host
+using Ansible with the community.crypto collection and the SSH environment
+described above.
+
+```sh
+ansible-playbook -i infra/ansible/inventory.yml infra/ansible/ci.yml --tags grpc_tls
+```
+
+The CA key stays in the root-only directory /opt/gostream/grpc-tls on the VM.
+The gateway mounts only ca.crt. User Service mounts server.crt and server.key
+read-only. Rerun the playbook at least every two weeks. It renews the server
+certificate within 30 days of expiry. After renewal recreate the containers
+to reload the bind mounts, using the active deployment environment and tag.
+
+```sh
+docker compose -f compose.deploy.yaml up -d --force-recreate --wait user-service api-gateway
+docker compose -f compose.deploy.yaml exec -T api-gateway /app/server check-grpc
+```
+
+The deployment checks both /api/hello and an anonymous GetMe call that must
+return Unauthenticated. To verify the authenticated path, sign in, request
+/api/v1/users/me twice and confirm a stable numeric id. Repeat after access
+token expiry within the session lifetime. Log out and confirm HTTP 401.
+For rollback redeploy the previous revision of the Compose file and deploy
+script together with both images at that revision. No database rollback is needed.
+
+## Correlating requests in Loki
+
+Copy the `X-Request-ID` response header from the browser's Network tab.
+The gateway validates a single optional client ID or generates a random ID.
+It forwards the same value as gRPC metadata `x-request-id`. User Service
+sets it in the request context before JWT verification. IDs are for diagnostics
+only. Never put credentials or personal data in them.
+
+In Grafana Explore, select Loki and replace the example ID in this LogQL query.
+
+```logql
+{service=~"api-gateway|user-service"} | json | request_id="abc-123"
+```
+
+Alloy collects preview container logs. Keep request IDs in JSON to avoid a
+Loki stream per request. For local Compose use `docker compose logs api-gateway user-service`.
+Request logs include `service`, `request_id`, `protocol`, `method`, `status` and
+`duration_ms`. HTTP adds the route template and uses numeric status codes.
+gRPC uses the full method name and a symbolic status. Client disconnects
+before a response are logged as 499. Successful health checks are DEBUG.
+Look for `operation`, `error_type` and PostgreSQL `sqlstate` on failures.

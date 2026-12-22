@@ -1,0 +1,26 @@
+openapi: 3.0.3
+info:
+  title: GoStream User Service
+  version: 1.0.0
+servers:
+  - url: http://user-service:8080/api
+tags:
+  - name: System
+    description: Health checks and connectivity probes.
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: health
+      responses:
+        '200':
+          description: PostgreSQL is available
+        '503':
+          description: PostgreSQL is unavailable
+  /hello:
+    get:
+      tags: [System]
+      operationId: hello
+      responses:
+        '200':
+          description: Service probe

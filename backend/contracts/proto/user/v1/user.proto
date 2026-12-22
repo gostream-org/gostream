@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package user.v1;
+
+option go_package = "github.com/gostream-org/gostream/contracts/gen/user/v1;userv1";
+
+service UserService {
+  // Resolve the profile from the verified bearer token in RPC metadata.
+  rpc GetMe(GetMeRequest) returns (GetMeResponse);
+}
+
+message GetMeRequest {}
+
+message GetMeResponse {
+  int64 id = 1;
+  string display_name = 2;
+}

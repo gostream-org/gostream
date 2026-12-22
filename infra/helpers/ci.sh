@@ -43,7 +43,7 @@ open_tunnel() {
   printf '  %s\n' "${urls[@]}"
 
   exec ssh -N -S none -o ExitOnForwardFailure=yes \
-    -J "${JENKINS_SSH_USER}@${JENKINS_SSH_JUMP_HOST:-mion.elka.pw.edu.pl}" \
+    -J "${JENKINS_SSH_USER}@${JENKINS_SSH_JUMP_HOST:-galera.ii.pw.edu.pl}" \
     "${forwards[@]}" \
     "${JENKINS_SSH_USER}@${JENKINS_SSH_HOST:-192.168.162.227}"
 }

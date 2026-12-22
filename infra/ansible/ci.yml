@@ -51,6 +51,12 @@
       no_log: true
 
   tasks:
+    - name: Provision gRPC certificates on the Docker host
+      ansible.builtin.import_tasks: tasks/grpc-tls.yml
+      vars:
+        grpc_tls_dir: /opt/gostream/grpc-tls
+      tags: [grpc_tls]
+
     - name: Check the CI images and ports
       ansible.builtin.assert:
         that:

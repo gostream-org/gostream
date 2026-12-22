@@ -1,8 +1,93 @@
 name: gostream-preview
 services:
-  backend:
-    image: 127.0.0.1:8081/gostream/gostream-backend:${IMAGE_TAG:?set IMAGE_TAG}
+  user-db:
+    networks: [profiles]
+    image: postgres:18-alpine
     restart: unless-stopped
+    environment:
+      POSTGRES_DB: gostream_users
+      POSTGRES_USER: gostream
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?set USER_DB_PASSWORD}
+    volumes:
+      - user_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gostream -d gostream_users"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  session-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    networks: [sessions]
+    environment:
+      POSTGRES_DB: sessions
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: ${SESSION_DB_PASSWORD:?set SESSION_DB_PASSWORD}
+    volumes:
+      - session_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway -d sessions"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  user-service:
+    image: 127.0.0.1:8081/gostream/gostream-user-service:${IMAGE_TAG:?set IMAGE_TAG}
+    restart: unless-stopped
+    networks:
+      api:
+        aliases: [user-rpc]
+      profiles: {}
+      tools: {}
+    expose: ["8080", "50051"]
+    volumes:
+      - /opt/gostream/grpc-tls/server.crt:/run/grpc/server.crt:ro
+      - /opt/gostream/grpc-tls/server.key:/run/grpc/server.key:ro
+    environment:
+      GRPC_PORT: "50051"
+      HTTP_PORT: "8080"
+      GRPC_BIND_HOST: user-rpc
+      GRPC_TLS_ENABLED: "true"
+      GRPC_TLS_CERT_FILE: /run/grpc/server.crt
+      GRPC_TLS_KEY_FILE: /run/grpc/server.key
+      DATABASE_URL: postgres://gostream@user-db:5432/gostream_users?sslmode=disable
+      PGPASSWORD: ${USER_DB_PASSWORD:?set USER_DB_PASSWORD}
+      OIDC_ISSUER: http://localhost:8088/keycloak/realms/gostream
+      OIDC_JWKS_URL: http://keycloak:8080/keycloak/realms/gostream/protocol/openid-connect/certs
+      OIDC_CLIENT_ID: gostream-backend
+    depends_on:
+      user-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/api/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  api-gateway:
+    image: 127.0.0.1:8081/gostream/gostream-api-gateway:${IMAGE_TAG:?set IMAGE_TAG}
+    restart: unless-stopped
+    networks: [web, api, sessions, tools]
+    volumes:
+      - /opt/gostream/grpc-tls/ca.crt:/run/grpc/ca.crt:ro
+    environment:
+      OIDC_ISSUER: http://localhost:8088/keycloak/realms/gostream
+      OIDC_DIAL_ADDR: keycloak:8080
+      OIDC_CLIENT_ID: gostream-backend
+      OIDC_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
+      OIDC_REDIRECT_URL: http://localhost:8088/api/auth/callback
+      SESSION_KEY: ${SESSION_KEY:?set SESSION_KEY}
+      USER_SERVICE_GRPC_ADDR: user-rpc:50051
+      GRPC_TLS_ENABLED: "true"
+      GRPC_TLS_CA_FILE: /run/grpc/ca.crt
+      DATABASE_URL: postgres://gateway@session-db:5432/sessions?sslmode=disable
+      PGPASSWORD: ${SESSION_DB_PASSWORD:?set SESSION_DB_PASSWORD}
+    depends_on:
+      session-db:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/api/health"]
       interval: 5s
@@ -10,16 +95,27 @@ services:
       retries: 10
 
   frontend:
-    networks: [default, tools]
+    networks: [web, tools]
     image: 127.0.0.1:8081/gostream/gostream-frontend:${IMAGE_TAG:?set IMAGE_TAG}
     restart: unless-stopped
     depends_on:
-      backend:
+      api-gateway:
         condition: service_healthy
     ports:
       - "127.0.0.1:3000:80"
 
 networks:
+  web:
+  api:
+    internal: true
+  profiles:
+    internal: true
+  sessions:
+    internal: true
   tools:
     external: true
     name: gostream-tools
+
+volumes:
+  session_data:
+  user_data:

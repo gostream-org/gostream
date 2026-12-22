@@ -111,15 +111,7 @@ Keycloak skips existing realms during startup import. Editing the realm
 JSON or changing a password in an environment file does not update
 existing accounts or the client.
 
-After deploying the infrastructure, configure the application from
-`STREAM-30` separately. The backend needs access to the `gostream-tools`
-network and the following environment variables.
-
-- `OIDC_DIAL_ADDR=keycloak:8080`
-- `OIDC_ISSUER`
-- `OIDC_REDIRECT_URL`
-- `OIDC_CLIENT_ID`
-- `OIDC_CLIENT_SECRET`
-
-Internal requests also use the `/keycloak` path. The playbook does not
-deploy the backend or change Jenkins credentials.
+For an existing realm, add the user-service audience before deploying the
+application. Follow the [gateway instructions](../../backend/api-gateway/README.md).
+The gateway needs the client secret. User Service uses the public signing keys.
+This playbook does not deploy either application or change Jenkins credentials.
