@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { currentUser, signOut } from './authApi'
+import { currentUser, signOut } from '../../api/authApi'
+
 export function useSession() {
   const [profile, setProfile] = useState()
   const [failed, setFailed] = useState(false)

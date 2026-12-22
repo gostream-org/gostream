@@ -116,3 +116,19 @@ it('returns to guest options when the session expires before opening the profile
   expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   expect(screen.queryByText('alex@example.org')).not.toBeInTheDocument()
 })
+
+it('keeps the shared theme and navigation when searching from the profile', async () => {
+  open('/profile', 200)
+  expect(await screen.findByRole('main', { name: 'My profile' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Switch theme' }))
+  const search = screen.getByRole('textbox', { name: 'Search videos or channels' })
+  await userEvent.type(search, 'Weekend{Enter}')
+  expect(
+    await screen.findByRole('heading', { name: 'Search results for “Weekend”' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText('Dark mode')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+  await userEvent.click(screen.getByRole('link', { name: 'Home' }))
+  expect(search).toHaveValue('')
+  expect(screen.getByText('Explore')).toBeInTheDocument()
+})

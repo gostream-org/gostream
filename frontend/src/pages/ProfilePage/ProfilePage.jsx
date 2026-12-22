@@ -1,9 +1,29 @@
+import { Navigate, useOutletContext } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { currentUser } from '../../api/authApi'
-import Icon from '../HomePage/Icon'
+import Icon from '../../shared/components/Icon'
 import './ProfilePage.css'
 
-export default function ProfilePage({ profile, logout, setProfile, failed }) {
+export default function ProfilePage() {
+  const { session } = useOutletContext()
+  useEffect(() => {
+    document.title = 'My profile · GoStream'
+  }, [])
+  if (session.profile === null) return <Navigate to="/" replace />
+  if (!session.profile)
+    return (
+      <main className="wrap">
+        {session.failed ? (
+          <p role="alert">Account service unavailable</p>
+        ) : (
+          <p role="status">Loading profile…</p>
+        )}
+      </main>
+    )
+  return <Profile key={session.profile.id} {...session} />
+}
+
+function Profile({ profile, logout, setProfile, failed }) {
   const [uploads, setUploads] = useState()
   useEffect(() => {
     const controller = new AbortController()

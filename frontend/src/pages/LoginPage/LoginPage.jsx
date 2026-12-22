@@ -1,6 +1,7 @@
-import { useSession } from '../../api/useSession'
+import { useSession } from '../../shared/hooks/useSession'
 import { useSearchParams } from 'react-router-dom'
 import AuthLayout from '../../app/layouts/AuthLayout'
+
 export default function LoginPage({ register = false }) {
   const { profile, failed, logout } = useSession()
   const [params] = useSearchParams()

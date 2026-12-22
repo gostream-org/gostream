@@ -1,0 +1,360 @@
+.main-layout {
+  --rail: 224px;
+  --pad: clamp(24px, 2.25vw, 40px);
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  color: var(--ink);
+  &.light {
+    color-scheme: light;
+    --bg: #fafafd;
+    --panel: white;
+    --ink: #191824;
+    --muted: #626174;
+    --line: #dfdfe9;
+    --soft: #efeff6;
+    --hover: #e6e5f0;
+    --blue: #6542d6;
+    --active: #ede8ff;
+  }
+
+  &.compact {
+    --rail: 76px;
+  }
+  [hidden] {
+    display: none !important;
+  }
+  button,
+  .bar,
+  #search {
+    display: flex;
+    align-items: center;
+  }
+  button {
+    border: none;
+    background: var(--soft);
+    border-radius: 8px;
+    min-height: 40px;
+    padding: 0 17px;
+    font-size: 14px;
+    font-weight: 600;
+    justify-content: center;
+    gap: 9px;
+    white-space: nowrap;
+  }
+
+  button:hover {
+    background: var(--hover);
+  }
+  .primary {
+    background: var(--accent);
+    color: white;
+  }
+  .primary:hover {
+    background: var(--accent-hover);
+  }
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: default;
+    opacity: 1;
+  }
+  :focus-visible,
+  #search:focus-within {
+    outline: 3px solid #78abff;
+    outline-offset: 2px;
+  }
+  svg:where(:not(.brand svg)) {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  header,
+  #rail {
+    background: var(--panel);
+  }
+  header {
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+
+  .bar {
+    height: 71px;
+    position: relative;
+    padding: 0 26px 0 18px;
+    gap: 16px;
+  }
+  #search {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 1px solid var(--line);
+    width: min(39vw, 540px);
+    height: 42px;
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--muted);
+  }
+  #search button {
+    padding: 0 14px;
+    background: none;
+  }
+  #search button:hover {
+    color: var(--blue);
+  }
+  #clear {
+    font-size: 22px;
+  }
+  #search input {
+    padding: 0;
+    border: none;
+    outline: none;
+    background: none;
+    min-width: 0;
+    width: 100%;
+    border-radius: 8px;
+    color: var(--ink);
+    font-size: 14px;
+  }
+
+  ::placeholder {
+    color: var(--muted);
+  }
+  kbd {
+    border: 1px solid var(--line);
+    padding: 1px 7px;
+    border-radius: 5px;
+    margin-right: 12px;
+    font-size: 13px;
+  }
+  #search:focus-within kbd,
+  #search:has(#clear:not([hidden])) kbd {
+    display: none;
+  }
+  #toggle,
+  #alerts,
+  #account {
+    padding: 0;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    background: transparent;
+    border-radius: 50%;
+    color: var(--ink);
+  }
+  #toggle:hover,
+  #alerts:hover {
+    background: var(--hover);
+  }
+  #toggle svg,
+  #alerts svg {
+    width: 22px;
+    height: 22px;
+    stroke-width: 1.75;
+  }
+  #account {
+    justify-content: center;
+    background: var(--active);
+  }
+  #upload {
+    margin-left: auto;
+    border-radius: 10px;
+  }
+  #popup {
+    position: fixed;
+    top: 64px;
+    right: 12px;
+    z-index: 10;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 7px;
+    border-radius: 14px;
+    box-shadow: 0 12px 40px #0004;
+    width: 265px;
+    max-height: 70vh;
+    overflow: auto;
+  }
+  #popup strong {
+    display: block;
+    padding: 10px 14px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  #rail {
+    position: fixed;
+    inset: 72px auto 0 0;
+    width: var(--rail);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 20px 14px 14px;
+    overflow: auto;
+    scrollbar-width: thin;
+    border-right: 1px solid var(--line);
+    z-index: 4;
+  }
+  #rail a,
+  #rail button,
+  #popup a {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+    min-height: 43px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 520;
+    border-radius: 10px;
+    flex: none;
+  }
+  #rail a,
+  #rail button {
+    background: none;
+    color: color-mix(in srgb, var(--ink) 84%, var(--muted));
+  }
+  #rail a:hover,
+  #rail button:hover,
+  #popup a:hover {
+    background: var(--hover);
+  }
+  #rail [aria-current='page'] {
+    background: var(--active);
+    color: var(--blue);
+    font-weight: 650;
+  }
+  #rail svg {
+    width: 21px;
+    height: 21px;
+    stroke-width: 1.75;
+    flex: none;
+  }
+  #rail h3,
+  .rail-foot {
+    border-top: 1px solid var(--line);
+    margin: 14px 0 3px;
+    padding: 19px 14px 4px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 1.25px;
+    text-transform: uppercase;
+  }
+  .rail-foot {
+    margin-top: auto;
+    padding: 10px 0 0;
+  }
+  #rail button {
+    width: 100%;
+  }
+  &.compact #rail a,
+  &.compact #rail button {
+    justify-content: center;
+    padding: 8px;
+  }
+  &.compact #rail :is(.label-text, small) {
+    display: none;
+  }
+  &.compact #rail h3 {
+    font-size: 0;
+    padding: 0;
+    margin: 10px 0;
+  }
+  main.wrap {
+    width: auto;
+    max-width: 1750px;
+    margin: 0 auto;
+    padding: 26px var(--pad) 60px calc(var(--rail) + var(--pad));
+  }
+  .short-logo {
+    color: var(--blue);
+    width: 25px;
+    height: 26px;
+  }
+  h1 {
+    font-size: 28px;
+    line-height: 34px;
+    letter-spacing: -0.85px;
+    font-weight: 720;
+  }
+  h2 {
+    font-size: 20px;
+    letter-spacing: -0.45px;
+    margin-bottom: 18px;
+  }
+  small {
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--muted);
+  }
+
+  .empty {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 18px;
+    min-height: 320px;
+  }
+
+  .empty h2 {
+    margin: 0;
+  }
+  @media (max-width: 960px) {
+    #search {
+      position: static;
+      transform: none;
+      width: auto;
+      flex: 1;
+    }
+    .bar {
+      padding: 0 12px;
+      gap: 10px;
+    }
+    .brand {
+      font-size: 19px;
+    }
+    &:not(.compact) #rail {
+      box-shadow: 8px 6px 40px #0006;
+    }
+    main.wrap {
+      padding-left: calc(76px + var(--pad));
+    }
+  }
+  @media (max-width: 700px) {
+    .bar:has(#search:not([hidden])) {
+      height: 120px;
+      padding: 10px 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #search {
+      order: 5;
+      flex: 100%;
+      height: 40px;
+    }
+    #rail {
+      top: 121px;
+    }
+    &.compact #rail {
+      display: none;
+    }
+    main.wrap {
+      padding: 16px;
+    }
+    #upload {
+      padding: 0 8px;
+      font-size: 0;
+      gap: 0;
+    }
+    .brand svg {
+      width: 30px;
+    }
+    .bar {
+      gap: 4px;
+    }
+  }
+}
