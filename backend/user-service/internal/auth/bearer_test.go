@@ -1,17 +1,19 @@
 package auth
 
 import (
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
-	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 func TestAccessTokens(t *testing.T) {
@@ -27,16 +29,19 @@ func TestAccessTokens(t *testing.T) {
 	v := Verifier{oidc.NewVerifier(issuer, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{&key.PublicKey}}, &oidc.Config{ClientID: "user-service"}), "gostream-backend"}
 	for _, tc := range []struct {
 		name, field, value string
-		status             int
+		want               codes.Code
 	}{
-		{"valid", "", "", 200},
-		{"id token", "typ", "ID", 401},
-		{"wrong recipient", "aud", "video-service", 401},
-		{"wrong issuer", "iss", "https://other.example", 401},
-		{"other client", "azp", "other", 401},
-		{"missing subject", "sub", "", 401},
-		{"expired", "exp", "", 401},
-		{"missing bearer", "missing", "", 401},
+		{"valid", "", "", codes.OK},
+		{"id token", "typ", "ID", codes.Unauthenticated},
+		{"wrong recipient", "aud", "video-service", codes.Unauthenticated},
+		{"wrong issuer", "iss", "https://other.example", codes.Unauthenticated},
+		{"other client", "azp", "other", codes.Unauthenticated},
+		{"missing subject", "sub", "", codes.Unauthenticated},
+		{"expired", "exp", "", codes.Unauthenticated},
+		{"duplicate", "duplicate", "", codes.Unauthenticated},
+		{"wrong scheme", "basic", "", codes.Unauthenticated},
+		{"invalid signature", "signature", "", codes.Unauthenticated},
+		{"missing bearer", "missing", "", codes.Unauthenticated},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			claims := map[string]any{"iss": issuer, "typ": "Bearer", "azp": v.client, "aud": "user-service", "sub": "42", "exp": time.Now().Add(time.Minute).Unix()}
@@ -49,20 +54,27 @@ func TestAccessTokens(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest("GET", "/api/v1/users/me", nil)
-			if tc.field != "missing" {
-				req.Header.Set("Authorization", "Bearer "+token)
+			md := metadata.Pairs("authorization", "Bearer "+token)
+			switch tc.field {
+			case "missing":
+				md = nil
+			case "duplicate":
+				md.Append("authorization", "Bearer "+token)
+			case "basic":
+				md.Set("authorization", "Basic "+token)
+			case "signature":
+				md.Set("authorization", "Bearer "+token+"AA")
 			}
-			req.Header.Set("Cookie", "gostream_session=irrelevant")
-			w := httptest.NewRecorder()
-			v.RequireBearer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if Current(r.Context()).Subject != "42" {
-					t.Fatal("wrong profile")
+			called := false
+			_, err = v.UnaryInterceptor()(metadata.NewIncomingContext(context.Background(), md), nil, nil, func(ctx context.Context, _ any) (any, error) {
+				called = true
+				if Current(ctx).Subject != "42" || Current(ctx).Issuer != issuer {
+					t.Fatal("wrong identity")
 				}
-				w.WriteHeader(200)
-			})).ServeHTTP(w, req)
-			if w.Code != tc.status {
-				t.Fatalf("status %d", w.Code)
+				return nil, nil
+			})
+			if status.Code(err) != tc.want || called != (tc.want == codes.OK) {
+				t.Fatalf("called=%v, error=%v", called, err)
 			}
 		})
 	}

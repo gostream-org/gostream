@@ -12,7 +12,10 @@ Keycloak SSO remains active.
 
 The only protected upstream route is GET /api/v1/users/me. The gateway locks
 the session row while reading and refreshing credentials. It forwards the
-access token as Bearer, discarding browser credentials and identity headers.
+access token as Bearer metadata on the [GetMe RPC](../contracts/proto/user/v1/user.proto).
+The RPC inherits HTTP cancellation and has a five-second deadline. The response
+uses a numeric `id` and a string `displayName`. Unavailable returns HTTP 503
+and a deadline error returns 504. Browser credentials stay in the gateway.
 User Service verifies the JWT and returns the profile. GET /api/health checks
 the session database. GET /api/hello is the deployment probe.
 
@@ -57,8 +60,12 @@ SESSION_KEY and GOSTREAM_CLIENT_SECRET (the value in Keycloak's keycloak.env).
 Use separate credentials for preview. The expected issuer is
 http://localhost:8088/keycloak/realms/gostream via the SSH tunnel.
 OIDC_DIAL_ADDR directs discovery and token exchange to keycloak:8080
-inside Docker without changing issuer validation. USER_SERVICE_URL is the
-fixed upstream origin. The browser never supplies the destination.
+inside Docker without changing issuer validation. Set `USER_SERVICE_GRPC_ADDR=user-rpc:50051`.
+The alias selects the internal api network. Set `GRPC_TLS_ENABLED=true`
+and point `GRPC_TLS_CA_FILE` at the mounted CA certificate. The client
+verifies the server name `user-service`. Local Compose explicitly sets
+`GRPC_TLS_ENABLED=false`. Run `docker compose exec -T api-gateway /app/server check-grpc`
+to check that an anonymous GetMe call reaches the authentication interceptor.
 
 ## Tests
 
@@ -67,3 +74,10 @@ TEST_SESSION_DATABASE_URL enables the concurrent refresh and logout test
 on a disposable gateway database. For TestKeycloak, use a local test realm
 with check@example.com and export TEST_KEYCLOAK_PASSWORD and
 GOSTREAM_CLIENT_SECRET. No production credentials are needed.
+
+For the full local browser flow, run Compose with a disposable Keycloak realm,
+export `TEST_BROWSER_PASSWORD` for check@example.com and run
+`go test ./internal/auth -run '^TestBrowserProfile$' -count=1 -timeout 31m`.
+Set `TEST_REFRESH_WAIT` longer than the access token lifetime and shorter
+than the 30-minute session to exercise refresh, for example `6m` for a
+five-minute access token.

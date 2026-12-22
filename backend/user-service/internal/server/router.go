@@ -8,14 +8,11 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"github.com/gostream-org/gostream/user-service/internal/auth"
-	"github.com/gostream-org/gostream/user-service/internal/database/sqlc"
 	"github.com/gostream-org/gostream/user-service/internal/health"
 	"github.com/gostream-org/gostream/user-service/internal/httpapi"
-	"github.com/gostream-org/gostream/user-service/internal/user"
 )
 
-func NewRouter(db health.Pinger, verifier *auth.Verifier, profiles *sqlc.Queries) http.Handler {
+func NewRouter(db health.Pinger) http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, logRequests, recoverErrors, middleware.GetHead)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpapi.Error(w, http.StatusNotFound) })
@@ -24,7 +21,6 @@ func NewRouter(db health.Pinger, verifier *auth.Verifier, profiles *sqlc.Queries
 	r.Get("/api/hello", func(w http.ResponseWriter, _ *http.Request) {
 		httpapi.JSON(w, http.StatusOK, map[string]string{"message": "Hello from Go!"})
 	})
-	r.With(verifier.RequireBearer).Get("/api/v1/users/me", user.Me(profiles))
 	return r
 }
 

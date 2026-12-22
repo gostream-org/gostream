@@ -9,6 +9,24 @@ pipeline {
     }
 
     stages {
+        stage('Validate Protobuf contracts') {
+            steps {
+                sh '''#!/bin/bash
+                    set -euo pipefail
+                    # Compare only files tracked by Git. A reused workspace can contain
+                    # generated output from the previous build.
+                    git archive HEAD:backend/contracts | docker run --rm -i --workdir /src golang:1.27.5-alpine sh -ec '
+                        tar -xf -
+                        mv gen /tmp/committed
+                        sh generate.sh >&2
+                        diff -ru /tmp/committed gen
+                        go test -mod=readonly ./...
+                        go vet ./...
+                    '
+                '''
+            }
+        }
+
         stage('Run backend unit tests') {
             steps {
                 sh '''#!/bin/bash
@@ -19,8 +37,8 @@ pipeline {
                     # Stream the source because the Docker daemon runs in a separate container.
                     echo 'mode: set' > "$coverage_report"
                     for service in user-service api-gateway; do
-                        tar -cf - -C "backend/$service" . | docker run --rm -i --workdir /src golang:1.27.5-alpine \\
-                            sh -ec 'tar -xf - && go test -v -coverprofile=coverage.out ./... >&2 && tail -n +2 coverage.out' | \\
+                        tar -cf - -C backend contracts "$service" | docker run --rm -i --workdir /src golang:1.27.5-alpine \\
+                            sh -ec 'tar -xf - && cd "$1" && go vet -mod=readonly ./... && go test -v -coverprofile=coverage.out ./... >&2 && tail -n +2 coverage.out' sh "$service" | \\
                             sed "s|^github.com/gostream-org/gostream/$service/|backend/$service/|" >> "$coverage_report"
                     done
                     test -s "$coverage_report"
@@ -43,6 +61,7 @@ pipeline {
                                     -Dsonar.sources=backend,frontend/src \\
                                     -Dsonar.tests=backend \\
                                     '-Dsonar.test.inclusions=backend/**/*_test.go' \\
+                                    '-Dsonar.exclusions=backend/contracts/gen/**' \\
                                     -Dsonar.go.coverage.reportPaths=go-coverage.out
                             '''
                         }
@@ -87,9 +106,10 @@ pipeline {
                             archive="$build_dir/$component.tar"
                             report="trivy-reports/$component.json"
                             printf 'Building and scanning %s\\n' "$image"
-                            context="./backend/$component"
-                            if [ "$component" = frontend ]; then context=./frontend; fi
-                            docker buildx build --pull --no-cache --tag "$image" \\
+                            context="./backend"
+                            dockerfile="$context/$component/Dockerfile"
+                            if [ "$component" = frontend ]; then context=./frontend; dockerfile="$context/Dockerfile"; fi
+                            docker buildx build -f "$dockerfile" --pull --no-cache --tag "$image" \\
                                 --output "type=docker,dest=$archive" "$context"
                             trivy image --input "$archive" --insecure --scanners vuln \\
                                 --cache-dir "$JENKINS_AGENT_WORKDIR/.trivy-cache" \\

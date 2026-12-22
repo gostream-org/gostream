@@ -121,3 +121,35 @@ ansible-playbook -i infra/ansible/inventory.yml infra/ansible/ci.yml infra/ansib
 After deployment open every URL in the table, check Grafana Live and a Jenkins
 job with both agents, and verify Nexus image push/pull. Check that Prometheus
 still collects metrics and Grafana can query its existing datasource.
+
+## Internal profile API
+
+See the [gRPC decision and C4 diagrams](docs/adr/0001-internal-grpc.md) and
+[contract generation guide](backend/contracts/README.md). Local Compose
+uses the internal api network without publishing the RPC port to the host.
+
+Before deploying the new pair of backend images, provision the Docker host
+using Ansible with the community.crypto collection and the SSH environment
+described above.
+
+```sh
+ansible-playbook -i infra/ansible/inventory.yml infra/ansible/ci.yml --tags grpc_tls
+```
+
+The CA key stays in the root-only directory /opt/gostream/grpc-tls on the VM.
+The gateway mounts only ca.crt. User Service mounts server.crt and server.key
+read-only. Rerun the playbook at least every two weeks. It renews the server
+certificate within 30 days of expiry. After renewal recreate the containers
+to reload the bind mounts, using the active deployment environment and tag.
+
+```sh
+docker compose -f compose.deploy.yaml up -d --force-recreate --wait user-service api-gateway
+docker compose -f compose.deploy.yaml exec -T api-gateway /app/server check-grpc
+```
+
+The deployment checks both /api/hello and an anonymous GetMe call that must
+return Unauthenticated. To verify the authenticated path, sign in, request
+/api/v1/users/me twice and confirm a stable numeric id. Repeat after access
+token expiry within the session lifetime. Log out and confirm HTTP 401.
+For rollback redeploy the previous revision of the Compose file and deploy
+script together with both images at that revision. No database rollback is needed.

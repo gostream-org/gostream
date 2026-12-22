@@ -3,19 +3,20 @@ package config
 import (
 	"encoding/hex"
 	"errors"
-	"net/url"
+	"net"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/gostream-org/gostream/api-gateway/internal/auth"
 )
 
 type Config struct {
-	Port        string
-	DatabaseURL string
-	OIDC        auth.Config
-	SessionKey  []byte
-	Users       *url.URL
+	Port          string
+	DatabaseURL   string
+	OIDC          auth.Config
+	SessionKey    []byte
+	Users, CAFile string
 }
 
 func Load() (Config, error) {
@@ -43,10 +44,21 @@ func Load() (Config, error) {
 		return Config{}, errors.New("SESSION_KEY must be 64 hex characters")
 	}
 	c.SessionKey = key
-	users, err := url.Parse(os.Getenv("USER_SERVICE_URL"))
-	if err != nil || users.Hostname() == "" || (users.Scheme != "http" && users.Scheme != "https") || users.User != nil || users.Path != "" || users.RawQuery != "" || users.Fragment != "" {
-		return Config{}, errors.New("invalid USER_SERVICE_URL")
+	c.Users = os.Getenv("USER_SERVICE_GRPC_ADDR")
+	host, port, err := net.SplitHostPort(c.Users)
+	n, portErr := strconv.ParseUint(port, 10, 16)
+	if err != nil || host == "" || strings.ContainsAny(host, "/?#@ \t\r\n") || portErr != nil || n == 0 {
+		return Config{}, errors.New("invalid USER_SERVICE_GRPC_ADDR")
 	}
-	c.Users = users
+	enabled, err := strconv.ParseBool(os.Getenv("GRPC_TLS_ENABLED"))
+	if err != nil {
+		return Config{}, errors.New("invalid GRPC_TLS_ENABLED")
+	}
+	if enabled {
+		c.CAFile = os.Getenv("GRPC_TLS_CA_FILE")
+		if c.CAFile == "" {
+			return Config{}, errors.New("GRPC_TLS_CA_FILE is required")
+		}
+	}
 	return c, nil
 }

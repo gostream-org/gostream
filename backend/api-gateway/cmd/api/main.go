@@ -9,10 +9,12 @@ import (
 	"time"
 
 	"github.com/gostream-org/gostream/api-gateway/internal/auth"
+	"github.com/gostream-org/gostream/api-gateway/internal/clients"
 	"github.com/gostream-org/gostream/api-gateway/internal/config"
 	"github.com/gostream-org/gostream/api-gateway/internal/database"
-	"github.com/gostream-org/gostream/api-gateway/internal/proxy"
+	"github.com/gostream-org/gostream/api-gateway/internal/handlers"
 	"github.com/gostream-org/gostream/api-gateway/internal/server"
+	userv1 "github.com/gostream-org/gostream/contracts/gen/user/v1"
 )
 
 func main() {
@@ -30,6 +32,15 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	conn, err := clients.Connect(cfg.Users, cfg.CAFile)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	users := userv1.NewUserServiceClient(conn)
+	if len(os.Args) == 2 && os.Args[1] == "check-grpc" {
+		return clients.Probe(ctx, users)
+	}
 	startup, cancel := context.WithTimeout(ctx, 30*time.Second)
 	pool, err := database.Open(startup, cfg.DatabaseURL)
 	cancel()
@@ -45,6 +56,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	sessions := auth.NewSessions(client, store, proxy.Users(cfg.Users))
+	sessions := auth.NewSessions(client, store, handlers.Users(users))
 	return server.Run(ctx, cfg.Port, server.NewRouter(pool, sessions))
 }

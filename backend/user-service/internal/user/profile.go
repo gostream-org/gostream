@@ -1,41 +1,55 @@
 package user
 
 import (
+	"context"
 	"errors"
-	"net/http"
 	"strings"
 
+	userv1 "github.com/gostream-org/gostream/contracts/gen/user/v1"
 	"github.com/gostream-org/gostream/user-service/internal/auth"
 	"github.com/gostream-org/gostream/user-service/internal/database/sqlc"
-	"github.com/gostream-org/gostream/user-service/internal/httpapi"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-type Profile struct {
-	ID          int64  `json:"id"`
-	DisplayName string `json:"displayName"`
+type Server struct {
+	userv1.UnimplementedUserServiceServer
+	db *sqlc.Queries
 }
 
-func Me(db *sqlc.Queries) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		id := auth.Current(ctx)
-		key := sqlc.GetProfileByIdentityParams{Issuer: id.Issuer, Subject: id.Subject}
-		profile, err := db.GetProfileByIdentity(ctx, key)
-		if errors.Is(err, pgx.ErrNoRows) {
-			name := strings.TrimSpace(id.Name)
-			if name == "" {
-				name = "GoStream user"
-			}
-			err = db.CreateProfile(ctx, sqlc.CreateProfileParams{Issuer: id.Issuer, Subject: id.Subject, DisplayName: name})
-			if err == nil {
-				profile, err = db.GetProfileByIdentity(ctx, key)
-			}
+func NewServer(db *sqlc.Queries) *Server { return &Server{db: db} }
+
+func (s *Server) GetMe(ctx context.Context, _ *userv1.GetMeRequest) (*userv1.GetMeResponse, error) {
+	id := auth.Current(ctx)
+	key := sqlc.GetProfileByIdentityParams{Issuer: id.Issuer, Subject: id.Subject}
+	profile, err := s.db.GetProfileByIdentity(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		name := strings.TrimSpace(id.Name)
+		if name == "" {
+			name = "GoStream user"
 		}
-		if err != nil {
-			httpapi.Error(w, 503)
-			return
+		err = s.db.CreateProfile(ctx, sqlc.CreateProfileParams{Issuer: id.Issuer, Subject: id.Subject, DisplayName: name})
+		if err == nil {
+			profile, err = s.db.GetProfileByIdentity(ctx, key)
 		}
-		httpapi.JSON(w, 200, Profile{profile.ID, profile.DisplayName})
 	}
+	if err != nil {
+		return nil, profileError(ctx, err)
+	}
+	return &userv1.GetMeResponse{Id: profile.ID, DisplayName: profile.DisplayName}, nil
+}
+
+func profileError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return status.FromContextError(ctx.Err()).Err()
+	}
+	var pg *pgconn.PgError
+	var conn *pgconn.ConnectError
+	if errors.As(err, &conn) || pgconn.SafeToRetry(err) || pgconn.Timeout(err) ||
+		(errors.As(err, &pg) && (strings.HasPrefix(pg.Code, "08") || strings.HasPrefix(pg.Code, "53") || strings.HasPrefix(pg.Code, "57P0"))) {
+		return status.Error(codes.Unavailable, "database unavailable")
+	}
+	return status.Error(codes.Internal, "profile operation failed")
 }

@@ -137,10 +137,7 @@ func (s *Sessions) RequireUser(next http.Handler) http.Handler {
 			httpapi.Error(w, 503)
 			return
 		}
-		out := r.Clone(r.Context())
-		out.Header.Set("Authorization", "Bearer "+access)
-		out.Header.Del("Cookie")
-		next.ServeHTTP(w, out)
+		next.ServeHTTP(w, r.WithContext(WithAccessToken(r.Context(), access)))
 	})
 }
 

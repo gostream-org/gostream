@@ -24,3 +24,6 @@ docker compose -f compose.deploy.yaml up -d --pull never --wait --wait-timeout 9
 
 # Run inside the frontend so this also works from a containerized deploy agent.
 docker compose -f compose.deploy.yaml exec -T frontend wget -qO- http://127.0.0.1/api/hello
+
+# Verify TLS, RPC registration and the authentication interceptor.
+docker compose -f compose.deploy.yaml exec -T api-gateway /app/server check-grpc

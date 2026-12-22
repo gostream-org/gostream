@@ -13,6 +13,7 @@ import (
 	"github.com/gostream-org/gostream/user-service/internal/database"
 	"github.com/gostream-org/gostream/user-service/internal/database/sqlc"
 	"github.com/gostream-org/gostream/user-service/internal/server"
+	"github.com/gostream-org/gostream/user-service/internal/user"
 )
 
 func main() {
@@ -41,5 +42,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	return server.Run(ctx, cfg.Port, server.NewRouter(pool, verifier, sqlc.New(pool)))
+	rpc, err := server.NewGRPC(cfg, verifier, user.NewServer(sqlc.New(pool)))
+	if err != nil {
+		return err
+	}
+	return server.Run(ctx, cfg, server.NewRouter(pool), rpc)
 }

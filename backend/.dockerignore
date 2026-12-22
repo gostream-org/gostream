@@ -1,0 +1,6 @@
+**/.git
+api-gateway/server
+user-service/server
+**/.env
+**/*.key
+**/coverage.out

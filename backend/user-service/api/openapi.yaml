@@ -5,33 +5,9 @@ info:
 servers:
   - url: http://user-service:8080/api
 tags:
-  - name: Users
-    description: User profiles.
   - name: System
     description: Health checks and connectivity probes.
 paths:
-  /v1/users/me:
-    get:
-      tags: [Users]
-      operationId: getProfile
-      summary: Find or create the profile for the verified issuer and subject
-      security:
-        - bearer: []
-      responses:
-        '200':
-          description: Current GoStream profile
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [id, displayName]
-                properties:
-                  id: {type: integer, format: int64}
-                  displayName: {type: string}
-        '401':
-          description: Missing or invalid access token
-        '503':
-          description: Profile database unavailable
   /health:
     get:
       tags: [System]
@@ -48,10 +24,3 @@ paths:
       responses:
         '200':
           description: Service probe
-components:
-  securitySchemes:
-    bearer:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: Keycloak access token for the user-service audience

@@ -13,7 +13,7 @@ import (
 func TestHelloEndpoint(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/api/hello", nil)
 	recorder := httptest.NewRecorder()
-	NewRouter(fakeDB{}, nil, nil).ServeHTTP(recorder, request)
+	NewRouter(fakeDB{}).ServeHTTP(recorder, request)
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
@@ -41,11 +41,12 @@ func TestRoutes(t *testing.T) {
 	}{
 		{"GET", "/api/health", nil, 200, `{"status":"ok"}`},
 		{"GET", "/api/health", errors.New("private details"), 503, `{"status":"unavailable"}`},
+		{"GET", "/api/v1/users/me", nil, 404, `{"error":"Not Found"}`},
 		{"GET", "/unknown", nil, 404, `{"error":"Not Found"}`},
 		{"POST", "/api/hello", nil, 405, `{"error":"Method Not Allowed"}`},
 	} {
 		w := httptest.NewRecorder()
-		NewRouter(fakeDB{tc.dbErr}, nil, nil).ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		NewRouter(fakeDB{tc.dbErr}).ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
 		if w.Code != tc.status || strings.TrimSpace(w.Body.String()) != tc.body || w.Header().Get("Content-Type") != "application/json" {
 			t.Errorf("%s %s: %d %s", tc.method, tc.path, w.Code, w.Body.String())
 		}
@@ -54,7 +55,7 @@ func TestRoutes(t *testing.T) {
 
 func TestDockerHealthProbe(t *testing.T) {
 	w := httptest.NewRecorder()
-	NewRouter(fakeDB{}, nil, nil).ServeHTTP(w, httptest.NewRequest(http.MethodHead, "/api/health", nil))
+	NewRouter(fakeDB{}).ServeHTTP(w, httptest.NewRequest(http.MethodHead, "/api/health", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("HEAD health status = %d", w.Code)
 	}

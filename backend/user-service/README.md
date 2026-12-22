@@ -1,14 +1,14 @@
 # GoStream User Service
 
-[Internal API](api/openapi.yaml) · [Browser API](../api-gateway/api/openapi.yaml)
+[Internal API](../contracts/proto/user/v1/user.proto) · [HTTP probes](api/openapi.yaml) · [Browser API](../api-gateway/api/openapi.yaml)
 
-The Go and Chi service listens on port 8080 inside Docker. It owns profiles.
+The service listens on gRPC port 50051 and HTTP port 8080 inside Docker. It owns profiles.
 The gateway handles login, session cookies and refresh. Only the gateway
 connects to the session database. Existing profiles remain in the original
 database. The historical sessions table is unused and old cookies require
 a new sign-in.
 
-GET /api/v1/users/me requires a signed Keycloak access token. The service
+The unary RPC `user.v1.UserService/GetMe` requires a signed Keycloak access token. The service
 checks RS256 using the configured JWKS URL, expiry, issuer, audience
 user-service, authorized party gostream-backend, type Bearer and subject.
 It looks up the profile by (iss, sub) and creates it on first access.
@@ -18,7 +18,16 @@ The service does not receive the OIDC client secret or session encryption key.
 
 Start the stack following the [gateway instructions](../api-gateway/README.md).
 For a standalone process set DATABASE_URL, OIDC_ISSUER, OIDC_CLIENT_ID and
-OIDC_JWKS_URL. PORT defaults to 8080. Goose applies migrations at startup.
+OIDC_JWKS_URL. Goose applies migrations at startup.
+
+`HTTP_PORT` defaults to 8080 for GET /api/health and GET /api/hello.
+`GRPC_PORT` defaults to 50051. Compose uses `GRPC_BIND_HOST=user-rpc`
+to bind only to the interface on the internal api network. For standalone
+development use `GRPC_BIND_HOST=127.0.0.1` and `GRPC_TLS_ENABLED=false`.
+Preview requires `GRPC_TLS_ENABLED=true`, `GRPC_TLS_CERT_FILE` and
+`GRPC_TLS_KEY_FILE`. The client must send one authorization metadata value
+with the Bearer scheme. No browser cookie or profile ID is accepted as proof
+of identity.
 
 ```sh
 go test ./...

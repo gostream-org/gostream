@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"github.com/gostream-org/gostream/user-service/internal/httpapi"
 )
 
 type Identity struct {
@@ -42,25 +41,8 @@ func New(issuer, jwks, client string) (*Verifier, error) {
 
 type identityKey struct{}
 
-func (v *Verifier) RequireBearer(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		id, err := v.verify(r)
-		if err != nil {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			httpapi.Error(w, 401)
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, id)))
-	})
-}
-
-func (v *Verifier) verify(r *http.Request) (Identity, error) {
-	header := strings.Fields(r.Header.Get("Authorization"))
-	if len(r.Header.Values("Authorization")) != 1 || len(header) != 2 || !strings.EqualFold(header[0], "Bearer") {
-		return Identity{}, errors.New("missing bearer token")
-	}
-	token, err := v.jwt.Verify(r.Context(), header[1])
+func (v *Verifier) Verify(ctx context.Context, rawToken string) (Identity, error) {
+	token, err := v.jwt.Verify(ctx, rawToken)
 	if err != nil {
 		return Identity{}, err
 	}

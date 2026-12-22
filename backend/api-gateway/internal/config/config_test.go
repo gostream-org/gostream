@@ -4,7 +4,8 @@ import "testing"
 
 func validConfig(t *testing.T) {
 	t.Setenv("SESSION_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
-	t.Setenv("USER_SERVICE_URL", "http://user-service:8080")
+	t.Setenv("USER_SERVICE_GRPC_ADDR", "user-service:50051")
+	t.Setenv("GRPC_TLS_ENABLED", "false")
 	t.Setenv("OIDC_ISSUER", "http://localhost:8180/realms/gostream")
 	t.Setenv("OIDC_CLIENT_ID", "gostream-backend")
 	t.Setenv("OIDC_CLIENT_SECRET", "test")
@@ -49,5 +50,24 @@ func TestOIDCConfig(t *testing.T) {
 	t.Setenv("OIDC_ISSUER", "http://example.org")
 	if _, err := Load(); err == nil {
 		t.Fatal("accepted remote issuer over plain HTTP")
+	}
+}
+
+func TestGRPCConfig(t *testing.T) {
+	validConfig(t)
+	t.Setenv("DATABASE_URL", "postgres://db/users")
+	for _, addr := range []string{"", "host", "http://host:50051", ":50051", "host:0", "host:65536", "host:xyz"} {
+		t.Setenv("USER_SERVICE_GRPC_ADDR", addr)
+		if _, err := Load(); err == nil {
+			t.Errorf("accepted %q", addr)
+		}
+	}
+	t.Setenv("USER_SERVICE_GRPC_ADDR", "user-rpc:50051")
+	t.Setenv("GRPC_TLS_CA_FILE", "")
+	for _, mode := range []string{"", "bogus", "true"} {
+		t.Setenv("GRPC_TLS_ENABLED", mode)
+		if _, err := Load(); err == nil {
+			t.Errorf("accepted mode %q without CA", mode)
+		}
 	}
 }

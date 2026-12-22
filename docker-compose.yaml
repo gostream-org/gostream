@@ -75,9 +75,20 @@ services:
       retries: 15
 
   user-service:
-    build: ./backend/user-service
-    networks: [api, profiles, tools]
+    build:
+      context: ./backend
+      dockerfile: user-service/Dockerfile
+    networks:
+      api:
+        aliases: [user-rpc]
+      profiles: {}
+      tools: {}
+    expose: ["8080", "50051"]
     environment:
+      GRPC_PORT: "50051"
+      HTTP_PORT: "8080"
+      GRPC_BIND_HOST: user-rpc
+      GRPC_TLS_ENABLED: "false"
       DATABASE_URL: postgres://youtube:youtube@database:5432/youtube?sslmode=disable
       OIDC_ISSUER: http://localhost:8180/realms/gostream
       OIDC_JWKS_URL: http://keycloak:8080/realms/gostream/protocol/openid-connect/certs
@@ -94,7 +105,9 @@ services:
       retries: 10
 
   api-gateway:
-    build: ./backend/api-gateway
+    build:
+      context: ./backend
+      dockerfile: api-gateway/Dockerfile
     networks: [web, api, sessions, tools]
     environment:
       OIDC_ISSUER: http://localhost:8180/realms/gostream
@@ -103,7 +116,8 @@ services:
       OIDC_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
       OIDC_REDIRECT_URL: http://localhost:3000/api/auth/callback
       SESSION_KEY: ${SESSION_KEY:?set SESSION_KEY}
-      USER_SERVICE_URL: http://user-service:8080
+      USER_SERVICE_GRPC_ADDR: user-rpc:50051
+      GRPC_TLS_ENABLED: "false"
       DATABASE_URL: postgres://gateway@session-db:5432/sessions?sslmode=disable
       PGPASSWORD: ${SESSION_DB_PASSWORD:?set SESSION_DB_PASSWORD}
     depends_on:

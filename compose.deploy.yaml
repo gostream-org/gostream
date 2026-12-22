@@ -35,8 +35,22 @@ services:
   user-service:
     image: 127.0.0.1:8081/gostream/gostream-user-service:${IMAGE_TAG:?set IMAGE_TAG}
     restart: unless-stopped
-    networks: [api, profiles, tools]
+    networks:
+      api:
+        aliases: [user-rpc]
+      profiles: {}
+      tools: {}
+    expose: ["8080", "50051"]
+    volumes:
+      - /opt/gostream/grpc-tls/server.crt:/run/grpc/server.crt:ro
+      - /opt/gostream/grpc-tls/server.key:/run/grpc/server.key:ro
     environment:
+      GRPC_PORT: "50051"
+      HTTP_PORT: "8080"
+      GRPC_BIND_HOST: user-rpc
+      GRPC_TLS_ENABLED: "true"
+      GRPC_TLS_CERT_FILE: /run/grpc/server.crt
+      GRPC_TLS_KEY_FILE: /run/grpc/server.key
       DATABASE_URL: postgres://gostream@user-db:5432/gostream_users?sslmode=disable
       PGPASSWORD: ${USER_DB_PASSWORD:?set USER_DB_PASSWORD}
       OIDC_ISSUER: http://localhost:8088/keycloak/realms/gostream
@@ -55,6 +69,8 @@ services:
     image: 127.0.0.1:8081/gostream/gostream-api-gateway:${IMAGE_TAG:?set IMAGE_TAG}
     restart: unless-stopped
     networks: [web, api, sessions, tools]
+    volumes:
+      - /opt/gostream/grpc-tls/ca.crt:/run/grpc/ca.crt:ro
     environment:
       OIDC_ISSUER: http://localhost:8088/keycloak/realms/gostream
       OIDC_DIAL_ADDR: keycloak:8080
@@ -62,7 +78,9 @@ services:
       OIDC_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
       OIDC_REDIRECT_URL: http://localhost:8088/api/auth/callback
       SESSION_KEY: ${SESSION_KEY:?set SESSION_KEY}
-      USER_SERVICE_URL: http://user-service:8080
+      USER_SERVICE_GRPC_ADDR: user-rpc:50051
+      GRPC_TLS_ENABLED: "true"
+      GRPC_TLS_CA_FILE: /run/grpc/ca.crt
       DATABASE_URL: postgres://gateway@session-db:5432/sessions?sslmode=disable
       PGPASSWORD: ${SESSION_DB_PASSWORD:?set SESSION_DB_PASSWORD}
     depends_on:

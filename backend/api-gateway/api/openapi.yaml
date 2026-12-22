@@ -159,13 +159,48 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
               example: {error: Unauthorized}
-        '502':
-          description: The provider returned an invalid response or the gateway could not reach User Service.
+        '400':
+          description: Invalid profile request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example: {error: Bad Gateway}
+        '403':
+          description: Access denied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Profile unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Profile conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Request limit exceeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal service error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: User Service exceeded its deadline.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '503':
           $ref: '#/components/responses/Unavailable'
   /health:
@@ -244,7 +279,7 @@ components:
             type: string
           example: 'gostream_login=opaque; Path=/; Max-Age=300; HttpOnly; SameSite=Lax'
     Unavailable:
-      description: The gateway could not refresh the token or access the database.
+      description: A required service or database is unavailable.
       content:
         application/json:
           schema:

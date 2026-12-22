@@ -1,0 +1,77 @@
+---
+- name: Ensure certificate backend is installed
+  ansible.builtin.apt:
+    name: python3-cryptography
+    state: present
+
+- name: Protect the host certificate directory
+  ansible.builtin.file:
+    path: "{{ grpc_tls_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Create persistent private keys
+  community.crypto.openssl_privatekey:
+    path: "{{ grpc_tls_dir }}/{{ item }}.key"
+    type: RSA
+    size: 3072
+    regenerate: fail
+    owner: "{{ '65532' if item == 'server' else 'root' }}"
+    group: root
+    mode: '0600'
+  loop: [ca, server]
+
+- name: Prepare local CA request
+  community.crypto.openssl_csr:
+    path: "{{ grpc_tls_dir }}/ca.csr"
+    privatekey_path: "{{ grpc_tls_dir }}/ca.key"
+    common_name: GoStream internal CA
+    use_common_name_for_san: false
+    basic_constraints: ['CA:TRUE', 'pathlen:0']
+    basic_constraints_critical: true
+    key_usage: [keyCertSign, cRLSign]
+    key_usage_critical: true
+
+- name: Create local CA certificate
+  community.crypto.x509_certificate:
+    path: "{{ grpc_tls_dir }}/ca.crt"
+    privatekey_path: "{{ grpc_tls_dir }}/ca.key"
+    csr_path: "{{ grpc_tls_dir }}/ca.csr"
+    provider: selfsigned
+    selfsigned_not_after: "+3650d"
+    mode: '0644'
+
+- name: Prepare User Service certificate request
+  community.crypto.openssl_csr:
+    path: "{{ grpc_tls_dir }}/server.csr"
+    privatekey_path: "{{ grpc_tls_dir }}/server.key"
+    common_name: user-service
+    subject_alt_name: ['DNS:user-service']
+    basic_constraints: ['CA:FALSE']
+    extended_key_usage: [serverAuth]
+
+- name: Check for an existing server certificate
+  ansible.builtin.stat:
+    path: "{{ grpc_tls_dir }}/server.crt"
+  register: grpc_server_cert
+
+- name: Check server certificate renewal window
+  community.crypto.x509_certificate_info:
+    path: "{{ grpc_tls_dir }}/server.crt"
+    valid_at:
+      next_month: "+30d"
+  when: grpc_server_cert.stat.exists
+  register: grpc_validity
+
+- name: Issue or renew User Service certificate
+  community.crypto.x509_certificate:
+    path: "{{ grpc_tls_dir }}/server.crt"
+    csr_path: "{{ grpc_tls_dir }}/server.csr"
+    ownca_path: "{{ grpc_tls_dir }}/ca.crt"
+    ownca_privatekey_path: "{{ grpc_tls_dir }}/ca.key"
+    provider: ownca
+    ownca_not_after: "+365d"
+    force: "{{ grpc_server_cert.stat.exists and not grpc_validity.valid_at.next_month }}"
+    mode: '0644'
