@@ -17,9 +17,12 @@ pipeline {
                     trap 'rm -f -- "$coverage_report"' EXIT
 
                     # Stream the source because the Docker daemon runs in a separate container.
-                    tar -cf - -C backend/user-service . | docker run --rm -i --workdir /src golang:1.27.5-alpine \\
-                        sh -ec 'tar -xf - && go test -v -coverprofile=coverage.out ./... >&2 && cat coverage.out' \\
-                        > "$coverage_report"
+                    echo 'mode: set' > "$coverage_report"
+                    for service in user-service api-gateway; do
+                        tar -cf - -C "backend/$service" . | docker run --rm -i --workdir /src golang:1.27.5-alpine \\
+                            sh -ec 'tar -xf - && go test -v -coverprofile=coverage.out ./... >&2 && tail -n +2 coverage.out' | \\
+                            sed "s|^github.com/gostream-org/gostream/$service/|backend/$service/|" >> "$coverage_report"
+                    done
                     test -s "$coverage_report"
                     mv -f -- "$coverage_report" go-coverage.out
                 '''
@@ -79,13 +82,15 @@ pipeline {
                             docker login --username "$NEXUS_USERNAME" --password-stdin "$NEXUS_REGISTRY"
                         unset NEXUS_USERNAME NEXUS_PASSWORD
 
-                        for component in backend frontend; do
+                        for component in user-service api-gateway frontend; do
                             image="$NEXUS_REGISTRY/$NEXUS_DOCKER_REPOSITORY/gostream-$component:$GOSTREAM_IMAGE_TAG"
                             archive="$build_dir/$component.tar"
                             report="trivy-reports/$component.json"
                             printf 'Building and scanning %s\\n' "$image"
+                            context="./backend/$component"
+                            if [ "$component" = frontend ]; then context=./frontend; fi
                             docker buildx build --pull --no-cache --tag "$image" \\
-                                --output "type=docker,dest=$archive" "./$component"
+                                --output "type=docker,dest=$archive" "$context"
                             trivy image --input "$archive" --insecure --scanners vuln \\
                                 --cache-dir "$JENKINS_AGENT_WORKDIR/.trivy-cache" \\
                                 --skip-version-check --disable-telemetry \\
@@ -108,7 +113,7 @@ pipeline {
                             exit 1
                         fi
 
-                        for component in backend frontend; do
+                        for component in user-service api-gateway frontend; do
                             image="$NEXUS_REGISTRY/$NEXUS_DOCKER_REPOSITORY/gostream-$component:$GOSTREAM_IMAGE_TAG"
                             printf 'Publishing %s\\n' "$image"
                             crane push --insecure "$build_dir/$component.tar" "$image"

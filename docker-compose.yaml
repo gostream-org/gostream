@@ -1,12 +1,13 @@
 services:
   database:
+    networks: [profiles]
     image: postgres:18-alpine
     environment:
       POSTGRES_DB: youtube
       POSTGRES_USER: youtube
       POSTGRES_PASSWORD: youtube
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
@@ -16,6 +17,7 @@ services:
       retries: 10
 
   keycloak-db:
+    networks: [identity]
     image: postgres:18-alpine
     environment:
       POSTGRES_DB: keycloak
@@ -30,6 +32,7 @@ services:
       retries: 20
 
   keycloak:
+    networks: [identity, tools]
     image: quay.io/keycloak/keycloak:26.8.4
     command: ["start-dev", "--import-realm"]
     environment:
@@ -55,40 +58,90 @@ services:
       timeout: 3s
       retries: 30
 
-  backend:
-    build:
-      context: ./backend
+  session-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    networks: [sessions]
+    environment:
+      POSTGRES_DB: sessions
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: ${SESSION_DB_PASSWORD:?set SESSION_DB_PASSWORD}
+    volumes:
+      - session_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gateway -d sessions"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  user-service:
+    build: ./backend/user-service
+    networks: [api, profiles, tools]
+    environment:
+      DATABASE_URL: postgres://youtube:youtube@database:5432/youtube?sslmode=disable
+      OIDC_ISSUER: http://localhost:8180/realms/gostream
+      OIDC_JWKS_URL: http://keycloak:8080/realms/gostream/protocol/openid-connect/certs
+      OIDC_CLIENT_ID: gostream-backend
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/api/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  api-gateway:
+    build: ./backend/api-gateway
+    networks: [web, api, sessions, tools]
     environment:
       OIDC_ISSUER: http://localhost:8180/realms/gostream
       OIDC_DIAL_ADDR: keycloak:8080
       OIDC_CLIENT_ID: gostream-backend
       OIDC_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
       OIDC_REDIRECT_URL: http://localhost:3000/api/auth/callback
-      PORT: "8080"
-      DATABASE_URL: "postgres://youtube:youtube@database:5432/youtube?sslmode=disable"
-    expose:
-      - "8080"
+      SESSION_KEY: ${SESSION_KEY:?set SESSION_KEY}
+      USER_SERVICE_URL: http://user-service:8080
+      DATABASE_URL: postgres://gateway@session-db:5432/sessions?sslmode=disable
+      PGPASSWORD: ${SESSION_DB_PASSWORD:?set SESSION_DB_PASSWORD}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      session-db:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/api/health"]
       interval: 5s
       timeout: 2s
       retries: 10
-    depends_on:
-      keycloak:
-        condition: service_healthy
-      database:
-        condition: service_healthy
 
   frontend:
+    networks: [web]
     build:
       context: ./frontend
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     depends_on:
-      backend:
+      api-gateway:
         condition: service_healthy
 
 volumes:
+  session_data:
   postgres_data:
 
   keycloak_data:
+
+networks:
+  web:
+  api:
+    internal: true
+  profiles:
+    internal: true
+  sessions:
+    internal: true
+  identity:
+  tools:
