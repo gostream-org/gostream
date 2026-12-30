@@ -1,4 +1,83 @@
 services:
+  video-db:
+    image: postgres:18-alpine
+    networks: [videos]
+    environment:
+      POSTGRES_DB: videos
+      POSTGRES_USER: video
+      POSTGRES_PASSWORD: ${VIDEO_DB_PASSWORD:?set VIDEO_DB_PASSWORD}
+    volumes:
+      - video_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U video -d videos"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  minio:
+    build:
+      context: ./infra/big_env
+      dockerfile_inline: |
+        FROM golang:1.25-alpine AS builder
+        RUN apk add --no-cache git
+        RUN git clone --depth 1 --branch RELEASE.2025-10-15T17-29-55Z https://github.com/minio/minio.git /src
+        WORKDIR /src
+        RUN CGO_ENABLED=0 go build -p 2 -trimpath -o /minio .
+
+        FROM alpine:3.23
+        RUN apk add --no-cache ca-certificates curl
+        COPY --from=builder /minio /usr/local/bin/minio
+        ENTRYPOINT ["minio"]
+    command: server /data --console-address :9001
+    networks: [videos, tools]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  video-service:
+    build:
+      context: ./backend
+      dockerfile: video-service/Dockerfile
+    networks:
+      api:
+        aliases: [video-rpc]
+      videos: {}
+      tools: {}
+    environment:
+      GRPC_BIND_HOST: video-rpc
+      GRPC_TLS_ENABLED: "false"
+      DATABASE_URL: postgres://video@video-db:5432/videos?sslmode=disable
+      PGPASSWORD: ${VIDEO_DB_PASSWORD:?set VIDEO_DB_PASSWORD}
+      OIDC_ISSUER: http://localhost:8180/realms/gostream
+      OIDC_JWKS_URL: http://keycloak:8080/realms/gostream/protocol/openid-connect/certs
+      OIDC_CLIENT_ID: gostream-backend
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY}
+      MINIO_BUCKET: gostream
+    depends_on:
+      video-db:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   database:
     networks: [profiles]
     image: postgres:18-alpine
@@ -116,6 +195,7 @@ services:
       OIDC_CLIENT_SECRET: ${GOSTREAM_CLIENT_SECRET:?set GOSTREAM_CLIENT_SECRET}
       OIDC_REDIRECT_URL: http://localhost:3000/api/auth/callback
       SESSION_KEY: ${SESSION_KEY:?set SESSION_KEY}
+      VIDEO_SERVICE_GRPC_ADDR: video-rpc:50052
       USER_SERVICE_GRPC_ADDR: user-rpc:50051
       GRPC_TLS_ENABLED: "false"
       DATABASE_URL: postgres://gateway@session-db:5432/sessions?sslmode=disable
@@ -156,12 +236,16 @@ services:
         condition: service_healthy
 
 volumes:
+  video_data:
+  minio_data:
   session_data:
   postgres_data:
 
   keycloak_data:
 
 networks:
+  videos:
+    internal: true
   web:
   api:
     internal: true

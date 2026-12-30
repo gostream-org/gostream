@@ -6,17 +6,29 @@
   "registrationEmailAsUsername": true,
   "roles": {
     "realm": [
-      {"name": "user"},
-      {"name": "moderator"},
-      {"name": "admin"},
+      {
+        "name": "user"
+      },
+      {
+        "name": "moderator"
+      },
+      {
+        "name": "admin"
+      },
       {
         "name": "default-roles-gostream",
         "composite": true,
-        "composites": {"realm": ["user"]}
+        "composites": {
+          "realm": [
+            "user"
+          ]
+        }
       }
     ]
   },
-  "defaultRole": {"name": "default-roles-gostream"},
+  "defaultRole": {
+    "name": "default-roles-gostream"
+  },
   "clients": [
     {
       "clientId": "gostream-backend",
@@ -24,12 +36,16 @@
       "enabled": true,
       "publicClient": false,
       "secret": "${GOSTREAM_CLIENT_SECRET}",
-      "redirectUris": ["http://localhost:3000/api/auth/callback"],
+      "redirectUris": [
+        "http://localhost:3000/api/auth/callback"
+      ],
       "standardFlowEnabled": true,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
-      "attributes": {"pkce.code.challenge.method": "S256"},
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
       "protocolMappers": [
         {
           "name": "user-service audience",
@@ -50,6 +66,16 @@
             "jsonType.label": "String",
             "multivalued": "true",
             "id.token.claim": "true"
+          }
+        },
+        {
+          "name": "video-service-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "video-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
           }
         }
       ]
