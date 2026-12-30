@@ -16,8 +16,8 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+	auth "github.com/gostream-org/gostream/contracts/authjwt"
 	userv1 "github.com/gostream-org/gostream/contracts/gen/user/v1"
-	"github.com/gostream-org/gostream/user-service/internal/auth"
 	"github.com/gostream-org/gostream/user-service/internal/config"
 	"github.com/gostream-org/gostream/user-service/internal/database"
 	"github.com/gostream-org/gostream/user-service/internal/database/sqlc"
@@ -70,7 +70,7 @@ func profileClient(t *testing.T, db sqlc.DBTX, name string) (userv1.UserServiceC
 	}))
 	t.Cleanup(jwks.Close)
 	const issuer = "https://accounts.example/realms/gostream"
-	verifier, err := auth.New(issuer, strings.Replace(jwks.URL, "127.0.0.1", "localhost", 1), "gateway")
+	verifier, err := auth.New(issuer, strings.Replace(jwks.URL, "127.0.0.1", "localhost", 1), "gateway", "user-service")
 	if err != nil {
 		t.Fatal(err)
 	}
