@@ -6,10 +6,12 @@ import (
 	auth "github.com/gostream-org/gostream/contracts/authjwt"
 	videov1 "github.com/gostream-org/gostream/contracts/gen/video/v1"
 	"github.com/gostream-org/gostream/video-service/db"
+	"github.com/gostream-org/gostream/video-service/internal/outbox"
 	"github.com/gostream-org/gostream/video-service/internal/upload"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
+	"github.com/segmentio/kafka-go"
 	"google.golang.org/grpc"
 	grpccredentials "google.golang.org/grpc/credentials"
 	"log/slog"
@@ -17,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -48,6 +51,19 @@ func run() error {
 	if err = db.Migrate(startup, pool); err != nil {
 		return err
 	}
+	brokers := strings.Split(os.Getenv("KAFKA_BROKERS"), ",")
+	for i, broker := range brokers {
+		brokers[i] = strings.TrimSpace(broker)
+		if brokers[i] == "" {
+			return errors.New("KAFKA_BROKERS is required")
+		}
+	}
+	writer := &kafka.Writer{Addr: kafka.TCP(brokers...), Balancer: &kafka.Hash{}, RequiredAcks: kafka.RequireAll, MaxAttempts: 1, WriteTimeout: 10 * time.Second, BatchTimeout: 10 * time.Millisecond}
+	defer writer.Close()
+	publishCtx, stopPublishing := context.WithCancel(ctx)
+	publishingDone := make(chan struct{})
+	go func() { defer close(publishingDone); (outbox.Publisher{Pool: pool, Writer: writer}).Run(publishCtx) }()
+	defer func() { stopPublishing(); <-publishingDone }()
 	verify, err := auth.New(os.Getenv("OIDC_ISSUER"), os.Getenv("OIDC_JWKS_URL"), os.Getenv("OIDC_CLIENT_ID"), "video-service")
 	if err != nil {
 		return err

@@ -7,6 +7,7 @@ RUN go mod download
 COPY contracts/gen /app/contracts/gen
 COPY contracts/requestlog /app/contracts/requestlog
 COPY contracts/authjwt /app/contracts/authjwt
+COPY contracts/events /app/contracts/events
 COPY video-service/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -mod=readonly -o /app/server ./cmd/api
 

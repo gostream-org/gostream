@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/gostream-org/gostream/contracts/events"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 )
@@ -50,8 +51,31 @@ type Handler struct {
 
 func Database(pool *pgxpool.Pool) Save {
 	return func(ctx context.Context, v Record) error {
-		_, err := pool.Exec(ctx, `INSERT INTO videos (id,owner_issuer,owner_subject,title,description,category,bucket,video_key,thumbnail_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, v.ID, v.Owner.Issuer, v.Owner.Subject, v.Title, v.Description, v.Category, v.Bucket, v.VideoKey, v.ThumbnailKey)
-		return err
+		eventID, err := uuid.NewRandom()
+		if err != nil {
+			return err
+		}
+		payload, err := json.Marshal(events.VideoUploaded{
+			EventID: eventID.String(), Version: 1, OccurredAt: time.Now().UTC(),
+			VideoID: v.ID, Bucket: v.Bucket, VideoKey: v.VideoKey,
+		})
+		if err != nil {
+			return err
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(context.Background())
+		_, err = tx.Exec(ctx, `INSERT INTO videos (id,owner_issuer,owner_subject,title,description,category,bucket,video_key,thumbnail_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, v.ID, v.Owner.Issuer, v.Owner.Subject, v.Title, v.Description, v.Category, v.Bucket, v.VideoKey, v.ThumbnailKey)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO video_outbox (id,video_id,topic,payload) VALUES ($1,$2,$3,$4)`, eventID.String(), v.ID, events.VideoUploadedTopic, payload)
+		if err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
 	}
 }
 func fail(w http.ResponseWriter, code int) { http.Error(w, http.StatusText(code), code) }
