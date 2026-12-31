@@ -1,7 +1,8 @@
 # Video Service — first upload stage
 
 Local MVP: authenticated upload (HTTP multipart to Gateway, gRPC streaming to Video Service), private MinIO objects and PostgreSQL
-metadata with status `UPLOADED`. No Kafka, HLS, FFmpeg or frontend upload form yet.
+metadata with status `UPLOADED`. An outbox publisher sends `video.uploaded` to Kafka.
+HLS and FFmpeg processing are not implemented yet.
 
 ## Run locally
 
@@ -19,7 +20,8 @@ This change configures local Compose only; VM deployment is not included.
 
 ## Upload
 
-Sign in at http://localhost:3000. Use the same browser session in Swagger UI
+Sign in at http://localhost:3000 and open http://localhost:3000/upload.
+Alternatively, use the same browser session in Swagger UI
 at http://localhost:3000/swagger/. Alternatively copy your session cookie locally
 into a curl cookie file (do not commit it):
 
@@ -71,3 +73,45 @@ There is no HTTP upload endpoint on Video Service; HTTP serves health checks onl
 Local Compose binds port 50052 to the internal `video-rpc` interface without TLS.
 For deployment configure a Video Service server certificate and the gateway CA;
 the expected server name is `video-service`. VM deployment is not included.
+
+## Outbox and Kafka
+
+Set `KAFKA_BROKERS` to a comma-separated broker list. Local Compose uses
+`kafka:19092` in the internal events network. The local broker has no host port
+and uses plaintext without authentication. Production transport configuration is
+not included in this stage. `kafka-init` creates `video.uploaded` if missing.
+
+Every new upload commits its video and event atomically in PostgreSQL. Existing
+videos are not backfilled. The publisher runs separately from upload handling,
+locks pending rows with `FOR UPDATE SKIP LOCKED`, and marks them published only
+after broker acknowledgement. A failed send is retried with exponential backoff
+from 1 to 64 seconds. Timeouts roll the transaction back and are retried by the
+worker. The upload endpoint and its health check do not depend on Kafka availability.
+
+The event ID stays unchanged across retries. See the [event contract](../contracts/events/README.md)
+for duplicate-delivery handling. Published outbox rows are retained; automated
+cleanup and backlog monitoring are future work.
+
+Inspect pending tasks:
+
+```sh
+docker compose exec video-db psql -U video -d videos \
+  -c "SELECT id, video_id, attempts, published_at FROM video_outbox ORDER BY created_at DESC LIMIT 10;"
+```
+
+Inspect Kafka events without changing any future Media Service group's offsets:
+
+```sh
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server kafka:19092 --topic video.uploaded --from-beginning
+```
+
+Integration tests require a disposable PostgreSQL database. They test rollback
+when event insertion fails and publication retries with a stable event ID. The
+optional Kafka test creates and deletes its own temporary topic.
+
+```sh
+TEST_VIDEO_DATABASE_URL=postgres://... go test ./internal/outbox -count=1
+TEST_VIDEO_DATABASE_URL=postgres://... TEST_KAFKA_BROKER=kafka:19092 \
+  go test ./internal/outbox -count=1
+```

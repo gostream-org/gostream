@@ -179,4 +179,5 @@ Look for `operation`, `error_type` and PostgreSQL `sqlstate` on failures.
 ## Video upload (local MVP)
 
 See [Video Service](backend/video-service/README.md) for additional local secrets,
-upload instructions and limits. Kafka and media processing are not implemented.
+upload instructions and limits. New uploads publish `video.uploaded` through a
+transactional outbox to local Kafka. Media processing is not implemented yet.

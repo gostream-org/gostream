@@ -10,7 +10,7 @@ encrypted OAuth credentials bound to that hash. The fixed session lifetime
 is 30 minutes. Logout checks Origin and deletes the local session.
 Keycloak SSO remains active.
 
-The only protected upstream route is GET /api/v1/users/me. The gateway locks
+GET /api/v1/users/me is a protected profile route. The gateway locks
 the session row while reading and refreshing credentials. It forwards the
 access token as Bearer metadata on the [GetMe RPC](../contracts/proto/user/v1/user.proto).
 The RPC inherits HTTP cancellation and has a five-second deadline. The response
@@ -19,9 +19,14 @@ and a deadline error returns 504. Browser credentials stay in the gateway.
 User Service verifies the JWT and returns the profile. GET /api/health checks
 the session database. GET /api/hello is the deployment probe.
 
+Local Compose also enables the protected POST /api/v1/videos upload route.
+The gateway checks the session and Origin, then forwards the multipart body
+through the client-streaming UploadVideo RPC. See [Video Service](../video-service/README.md)
+for credentials, upload limits and the internal transport.
+
 ## Run locally
 
-From the repository root, fill in the five local secrets from .env.example.
+From the repository root, fill in the required local credentials from .env.example.
 SESSION_KEY must be 32 random bytes encoded as 64 hex characters. Keep it
 stable across restarts. Replacing it invalidates existing sessions.
 Use a separate SESSION_DB_PASSWORD. Changing the environment variable alone
