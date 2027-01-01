@@ -7,6 +7,7 @@ import (
 	videov1 "github.com/gostream-org/gostream/contracts/gen/video/v1"
 	"github.com/gostream-org/gostream/video-service/db"
 	"github.com/gostream-org/gostream/video-service/internal/outbox"
+	"github.com/gostream-org/gostream/video-service/internal/processed"
 	"github.com/gostream-org/gostream/video-service/internal/upload"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
@@ -64,6 +65,9 @@ func run() error {
 	publishingDone := make(chan struct{})
 	go func() { defer close(publishingDone); (outbox.Publisher{Pool: pool, Writer: writer}).Run(publishCtx) }()
 	defer func() { stopPublishing(); <-publishingDone }()
+	resultsDone := make(chan struct{})
+	go func() { defer close(resultsDone); processed.Run(publishCtx, pool, brokers) }()
+	defer func() { stopPublishing(); <-resultsDone }()
 	verify, err := auth.New(os.Getenv("OIDC_ISSUER"), os.Getenv("OIDC_JWKS_URL"), os.Getenv("OIDC_CLIENT_ID"), "video-service")
 	if err != nil {
 		return err
