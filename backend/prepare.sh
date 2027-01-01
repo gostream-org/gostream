@@ -3,6 +3,6 @@
 set -eu
 cd "$(dirname "$0")"
 sh contracts/generate.sh
-for module in contracts api-gateway user-service; do
+for module in contracts api-gateway user-service video-service media-service; do
     (cd "$module" && go mod tidy)
 done

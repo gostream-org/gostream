@@ -34,8 +34,49 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
-    command: ["--bootstrap-server", "kafka:19092", "--create", "--if-not-exists", "--topic", "video.uploaded", "--partitions", "3", "--replication-factor", "1"]
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        for topic in video.uploaded video.processed; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
+        done
+
+  media-db:
+    image: postgres:18-alpine
+    networks: [media]
+    environment:
+      POSTGRES_DB: media
+      POSTGRES_USER: media
+      POSTGRES_PASSWORD: ${MEDIA_DB_PASSWORD:-local-media-development}
+    volumes:
+      - media_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U media -d media"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  media-service:
+    build:
+      context: ./backend
+      dockerfile: media-service/Dockerfile
+    networks: [media, events, videos]
+    environment:
+      DATABASE_URL: postgres://media@media-db:5432/media?sslmode=disable
+      PGPASSWORD: ${MEDIA_DB_PASSWORD:-local-media-development}
+      KAFKA_BROKERS: kafka:19092
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY}
+      MINIO_BUCKET: gostream
+    depends_on:
+      media-db:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
+    restart: unless-stopped
 
   video-db:
     image: postgres:18-alpine
@@ -276,6 +317,7 @@ services:
         condition: service_healthy
 
 volumes:
+  media_data:
   kafka_data:
   video_data:
   minio_data:
@@ -285,6 +327,8 @@ volumes:
   keycloak_data:
 
 networks:
+  media:
+    internal: true
   events:
     internal: true
   videos:

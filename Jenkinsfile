@@ -36,7 +36,7 @@ pipeline {
 
                     # Stream the source because the Docker daemon runs in a separate container.
                     echo 'mode: set' > "$coverage_report"
-                    for service in user-service api-gateway; do
+                    for service in user-service api-gateway video-service media-service; do
                         tar -cf - -C backend contracts "$service" | docker run --rm -i --workdir /src golang:1.27.5-alpine \\
                             sh -ec 'tar -xf - && cd "$1" && go vet -mod=readonly ./... && go test -v -coverprofile=coverage.out ./... >&2 && tail -n +2 coverage.out' sh "$service" | \\
                             sed "s|^github.com/gostream-org/gostream/$service/|backend/$service/|" >> "$coverage_report"
@@ -101,7 +101,7 @@ pipeline {
                             docker login --username "$NEXUS_USERNAME" --password-stdin "$NEXUS_REGISTRY"
                         unset NEXUS_USERNAME NEXUS_PASSWORD
 
-                        for component in user-service api-gateway frontend; do
+                        for component in user-service api-gateway video-service media-service frontend; do
                             image="$NEXUS_REGISTRY/$NEXUS_DOCKER_REPOSITORY/gostream-$component:$GOSTREAM_IMAGE_TAG"
                             archive="$build_dir/$component.tar"
                             report="trivy-reports/$component.json"
@@ -133,7 +133,7 @@ pipeline {
                             exit 1
                         fi
 
-                        for component in user-service api-gateway frontend; do
+                        for component in user-service api-gateway video-service media-service frontend; do
                             image="$NEXUS_REGISTRY/$NEXUS_DOCKER_REPOSITORY/gostream-$component:$GOSTREAM_IMAGE_TAG"
                             printf 'Publishing %s\\n' "$image"
                             crane push --insecure "$build_dir/$component.tar" "$image"
