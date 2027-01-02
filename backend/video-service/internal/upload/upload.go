@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gostream-org/gostream/contracts/events"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/minio/minio-go/v7"
 )
@@ -27,6 +28,11 @@ const MaxRequest = MaxVideo + MaxThumbnail + (1 << 20)
 type Identity struct{ Issuer, Subject string }
 type Verify func(context.Context, string) (Identity, error)
 type Save func(context.Context, Record) error
+
+// ErrSaveOutcomeUnknown means the database may have committed the upload.
+// Keep its objects until the outcome can be reconciled; deleting may lose data.
+var ErrSaveOutcomeUnknown = errors.New("upload commit outcome unknown")
+
 type Objects interface {
 	PutObject(context.Context, string, string, io.Reader, int64, minio.PutObjectOptions) (minio.UploadInfo, error)
 	RemoveObject(context.Context, string, string, minio.RemoveObjectOptions) error
@@ -75,8 +81,16 @@ func Database(pool *pgxpool.Pool) Save {
 		if err != nil {
 			return err
 		}
-		return tx.Commit(ctx)
+		return commitUpload(ctx, tx)
 	}
+}
+
+func commitUpload(ctx context.Context, tx pgx.Tx) error {
+	err := tx.Commit(ctx)
+	if err == nil || errors.Is(err, pgx.ErrTxCommitRollback) {
+		return err
+	}
+	return errors.Join(ErrSaveOutcomeUnknown, err)
 }
 func fail(w http.ResponseWriter, code int) { http.Error(w, http.StatusText(code), code) }
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -180,8 +194,12 @@ func (h Handler) Process(ctx context.Context, form *multipart.Form, owner Identi
 		}
 	}
 	if err = h.Save(ctx, v); err != nil {
-		cleanup()
-		slog.Error("video insert failed", "error", err)
+		if errors.Is(err, ErrSaveOutcomeUnknown) {
+			slog.Warn("upload commit unconfirmed; objects retained for reconciliation", "video_id", v.ID, "error", err)
+		} else {
+			cleanup()
+		}
+		slog.Error("video insert failed", "video_id", v.ID, "error", err)
 		return Record{}, uploadError(503)
 	}
 	return v, nil

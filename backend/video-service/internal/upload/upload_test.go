@@ -32,8 +32,10 @@ func TestUpload(t *testing.T) {
 	for _, tc := range []struct {
 		name                            string
 		unauth, bad, dbFail, objectFail bool
+		uncertain                       bool
 		status, puts, deletes           int
 	}{
+		{name: "commit acknowledgement lost", uncertain: true, status: 503, puts: 2, deletes: 0},
 		{name: "success", status: 201, puts: 2}, {name: "anonymous", unauth: true, status: 401}, {name: "spoofed format", bad: true, status: 400}, {name: "database failure", dbFail: true, status: 503, puts: 2, deletes: 2}, {name: "object failure", objectFail: true, status: 503, puts: 1, deletes: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,6 +65,9 @@ func TestUpload(t *testing.T) {
 					t.Fatal(r)
 				}
 				saved = true
+				if tc.uncertain {
+					return errors.Join(ErrSaveOutcomeUnknown, errors.New("connection lost after commit"))
+				}
 				if tc.dbFail {
 					return errors.New("offline")
 				}
