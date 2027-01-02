@@ -1,4 +1,5 @@
-package auth
+// Package authjwt verifies Keycloak access tokens for backend services.
+package authjwt
 
 import (
 	"context"
@@ -24,7 +25,7 @@ type Verifier struct {
 	client string
 }
 
-func New(issuer, jwks, client string) (*Verifier, error) {
+func New(issuer, jwks, client, audience string) (*Verifier, error) {
 	for _, raw := range []string{issuer, jwks} {
 		u, err := url.Parse(raw)
 		if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "keycloak"))) {
@@ -34,9 +35,12 @@ func New(issuer, jwks, client string) (*Verifier, error) {
 	if client == "" {
 		return nil, errors.New("missing OIDC_CLIENT_ID")
 	}
+	if strings.TrimSpace(audience) == "" {
+		return nil, errors.New("missing JWT audience")
+	}
 	ctx := oidc.ClientContext(context.Background(), &http.Client{Timeout: 5 * time.Second})
 	keys := oidc.NewRemoteKeySet(ctx, jwks)
-	return &Verifier{oidc.NewVerifier(issuer, keys, &oidc.Config{ClientID: "user-service", SupportedSigningAlgs: []string{oidc.RS256}}), client}, nil
+	return &Verifier{oidc.NewVerifier(issuer, keys, &oidc.Config{ClientID: audience, SupportedSigningAlgs: []string{oidc.RS256}}), client}, nil
 }
 
 type identityKey struct{}

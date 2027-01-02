@@ -13,7 +13,7 @@ import (
 	"github.com/gostream-org/gostream/api-gateway/internal/httpapi"
 )
 
-func NewRouter(db health.Pinger, sessions *auth.Sessions) http.Handler {
+func NewRouter(db health.Pinger, sessions *auth.Sessions, videos ...http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestlog.HTTP, recoverErrors, middleware.GetHead)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { httpapi.Error(w, http.StatusNotFound) })
@@ -24,6 +24,9 @@ func NewRouter(db health.Pinger, sessions *auth.Sessions) http.Handler {
 	})
 	if sessions != nil {
 		sessions.Routes(r)
+		if len(videos) > 0 && videos[0] != nil {
+			r.With(sessions.RequireUser).Method(http.MethodPost, "/api/v1/videos", videos[0])
+		}
 	} else {
 		r.HandleFunc("/api/auth/*", unavailable)
 		r.Get("/api/v1/users/me", unavailable)

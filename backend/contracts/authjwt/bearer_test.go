@@ -1,10 +1,14 @@
-package auth
+package authjwt
 
 import (
 	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +19,43 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
+
+func TestConfiguredAudience(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, Use: "sig", Algorithm: "RS256"}}})
+	}))
+	defer keys.Close()
+	issuer := "https://accounts.example/realms/gostream"
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, audience := range []string{"user-service", "video-service"} {
+		t.Run(audience, func(t *testing.T) {
+			verifier, err := New(issuer, strings.Replace(keys.URL, "127.0.0.1", "localhost", 1), "gateway", audience)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tokenAudience := range []string{"user-service", "video-service"} {
+				token, err := jwt.Signed(signer).Claims(map[string]any{"iss": issuer, "sub": "42", "typ": "Bearer", "azp": "gateway", "aud": tokenAudience, "exp": time.Now().Add(time.Minute).Unix()}).Serialize()
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = verifier.Verify(t.Context(), token)
+				if (err == nil) != (tokenAudience == audience) {
+					t.Fatalf("configured=%s token=%s err=%v", audience, tokenAudience, err)
+				}
+			}
+		})
+	}
+	if _, err := New(issuer, keys.URL, "gateway", ""); err == nil {
+		t.Fatal("empty audience accepted")
+	}
+}
 
 func TestAccessTokens(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)

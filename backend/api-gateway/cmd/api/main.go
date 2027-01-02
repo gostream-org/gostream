@@ -2,7 +2,13 @@ package main
 
 import (
 	"context"
+	videov1 "github.com/gostream-org/gostream/contracts/gen/video/v1"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
 	"log/slog"
+	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -57,5 +63,22 @@ func run() error {
 		return err
 	}
 	sessions := auth.NewSessions(client, store, handlers.Users(users))
-	return server.Run(ctx, cfg.Port, server.NewRouter(pool, sessions))
+	var videos http.Handler
+	if addr := os.Getenv("VIDEO_SERVICE_GRPC_ADDR"); addr != "" {
+		var creds credentials.TransportCredentials = insecure.NewCredentials()
+		if cfg.CAFile != "" {
+			creds, err = credentials.NewClientTLSFromFile(cfg.CAFile, "video-service")
+			if err != nil {
+				return err
+			}
+		}
+		videoConn, e := grpc.NewClient(addr, grpc.WithTransportCredentials(creds), grpc.WithNoProxy())
+		if e != nil {
+			return e
+		}
+		defer videoConn.Close()
+		u, _ := url.Parse(cfg.OIDC.RedirectURL)
+		videos = handlers.Videos(videov1.NewVideoServiceClient(videoConn), u.Scheme+"://"+u.Host)
+	}
+	return server.Run(ctx, cfg.Port, server.NewRouter(pool, sessions, videos))
 }

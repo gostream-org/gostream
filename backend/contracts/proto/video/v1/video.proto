@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package video.v1;
+
+option go_package = "github.com/gostream-org/gostream/contracts/gen/video/v1;videov1";
+
+service VideoService {
+  // First message contains content_type, followed by bounded multipart chunks.
+  rpc UploadVideo(stream UploadVideoRequest) returns (UploadVideoResponse);
+}
+
+message UploadVideoRequest {
+  oneof payload {
+    string content_type = 1;
+    bytes chunk = 2;
+  }
+}
+
+message UploadVideoResponse {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string category = 4;
+  string status = 5;
+}

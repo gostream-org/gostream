@@ -4,8 +4,8 @@ See [Keycloak on pis07](infra/ansible/KEYCLOAK.md) for the SSH tunnel and target
 
 ## Local development
 
-Set the five local secrets listed in `.env.example` in the ignored root
-`.env`. Generate each separately with `openssl rand -hex 32`.
+Set the required local credentials listed in `.env.example` in the ignored root
+`.env`. Generate each secret separately with `openssl rand -hex 32`.
 Run `docker compose up -d --build --wait` and open http://localhost:3000.
 
 Open [Swagger UI](http://localhost:3000/swagger/) to explore the
@@ -50,7 +50,7 @@ only if missing. After editing, run
 Run from the repository root with Ansible installed and SSH/sudo access:
 
 ```bash
-export JENKINS_SSH_USER=pnisgors
+export JENKINS_SSH_USER=username
 export JENKINS_SSH_HOST=192.168.162.227
 export JENKINS_SSH_JUMP_HOST=mion.elka.pw.edu.pl
 ansible-playbook -i infra/ansible/inventory.yml infra/ansible/ci.yml
@@ -93,7 +93,7 @@ Verify image push/pull with the existing repository credentials after migration.
 ```bash
 ssh -N -o ExitOnForwardFailure=yes \
   -L 127.0.0.1:8088:127.0.0.1:80 \
-  -J pnisgors@mion.elka.pw.edu.pl pnisgors@192.168.162.227
+  -J username@mion.elka.pw.edu.pl username@192.168.162.227
 ```
 
 Alternatively put SSH variables in `.env` (see `.env.example`) and run:
@@ -175,3 +175,9 @@ Request logs include `service`, `request_id`, `protocol`, `method`, `status` and
 gRPC uses the full method name and a symbolic status. Client disconnects
 before a response are logged as 499. Successful health checks are DEBUG.
 Look for `operation`, `error_type` and PostgreSQL `sqlstate` on failures.
+
+## Video upload (local MVP)
+
+See [Video Service](backend/video-service/README.md) for additional local secrets,
+upload instructions and limits. New uploads publish `video.uploaded` through a
+transactional outbox to local Kafka. Media processing is not implemented yet.

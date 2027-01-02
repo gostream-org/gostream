@@ -8,7 +8,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gostream-org/gostream/user-service/internal/auth"
+	auth "github.com/gostream-org/gostream/contracts/authjwt"
 	"github.com/gostream-org/gostream/user-service/internal/config"
 	"github.com/gostream-org/gostream/user-service/internal/database"
 	"github.com/gostream-org/gostream/user-service/internal/database/sqlc"
@@ -38,7 +38,7 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	verifier, err := auth.New(cfg.Issuer, cfg.JWKS, cfg.ClientID)
+	verifier, err := auth.New(cfg.Issuer, cfg.JWKS, cfg.ClientID, "user-service")
 	if err != nil {
 		return err
 	}

@@ -20,6 +20,45 @@ tags:
   - name: System
     description: Health checks and connectivity probes.
 paths:
+  /v1/videos:
+    post:
+      tags: [Videos]
+      operationId: uploadVideo
+      summary: Upload a video and thumbnail
+      description: Requires a logged-in session and matching Origin header. Local MVP only.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, category, video, thumbnail]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 200}
+                description: {type: string, maxLength: 5000}
+                category: {type: string, minLength: 1, maxLength: 100}
+                video: {type: string, format: binary, description: 'MP4/WebM, maximum 512 MiB'}
+                thumbnail: {type: string, format: binary, description: 'JPEG/PNG/WebP, maximum 5 MiB'}
+      responses:
+        '201':
+          description: Video stored with status UPLOADED
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string, format: uuid}
+                  title: {type: string}
+                  description: {type: string}
+                  category: {type: string}
+                  status: {type: string, enum: [UPLOADED]}
+        '400': {description: Invalid fields or file formats}
+        '401': {description: Authentication required}
+        '403': {description: Origin does not match the application}
+        '413': {description: Request exceeds 518 MiB}
+        '503': {description: Storage unavailable}
   /auth/login:
     get:
       tags: [Authentication]

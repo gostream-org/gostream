@@ -6,6 +6,7 @@ COPY user-service/go.mod user-service/go.sum ./
 RUN go mod download
 COPY contracts/gen /app/contracts/gen
 COPY contracts/requestlog /app/contracts/requestlog
+COPY contracts/authjwt /app/contracts/authjwt
 COPY user-service/ ./
 RUN CGO_ENABLED=0 GOOS=linux go build -mod=readonly -o /app/server ./cmd/api
 

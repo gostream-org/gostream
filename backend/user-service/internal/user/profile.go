@@ -5,9 +5,9 @@ import (
 	"errors"
 	"strings"
 
+	auth "github.com/gostream-org/gostream/contracts/authjwt"
 	userv1 "github.com/gostream-org/gostream/contracts/gen/user/v1"
 	"github.com/gostream-org/gostream/contracts/requestlog"
-	"github.com/gostream-org/gostream/user-service/internal/auth"
 	"github.com/gostream-org/gostream/user-service/internal/database/sqlc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
